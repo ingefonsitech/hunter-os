@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="badge-title">
+  <title id="badge-title">HUNTER-OS Achievement Badge</title>
+
+  <!-- Dark background -->
+  <rect width="128" height="128" rx="24" fill="#0a101f"/>
+
+  <!-- Gold ribbon tails -->
+  <path d="M48 78 L40 112 L56 102 L64 116 L72 102 L88 112 L80 78 Z" fill="#b8860b"/>
+  <path d="M50 78 L44 104 L56 97 L64 110 L72 97 L84 104 L78 78 Z" fill="#ffd700"/>
+
+  <!-- Medal disc -->
+  <circle cx="64" cy="52" r="30" fill="#ffd700"/>
+  <circle cx="64" cy="52" r="30" fill="none" stroke="#b8860b" stroke-width="4"/>
+  <circle cx="64" cy="52" r="21" fill="none" stroke="#b8860b" stroke-width="2" stroke-opacity="0.6"/>
+
+  <!-- Star inside medal -->
+  <path d="M64 36 L69 48 L82 49 L72 58 L75 70 L64 63 L53 70 L56 58 L46 49 L59 48 Z" fill="#050a14"/>
+</svg>

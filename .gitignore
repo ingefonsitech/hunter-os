@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build artifacts
+dist/
+build/
+*.min.js
+*.min.css
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+
+# Test coverage (future)
+coverage/
+tmp/
+tests/screenshots/
+
+# Local backups (temporary files)
+*.backup
+*~.bak
+hunter-os-backup-v2.generated
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Cache
+.cache/
+.parcel-cache/
+
+# Temporary files created by editors / debugging
+*.tmp
+*.temp
+*.bak
+holders/
+temp/
+tmp/
+
+# URLs (preserve only plain text bookmarks)
+.bookmarks.json
+bookmarks/
+
+# Localization files
+locales/
+*.pot
+*.po

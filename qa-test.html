@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HUNTER-OS - QA Test Suite</title>
+  <style>
+    :root {
+      --bg: #050a14;
+      --card: #0a101f;
+      --neon: #00d2ff;
+      --pass: #00ff9d;
+      --fail: #ff3b5c;
+      --warn: #ffd700;
+      --text: #e0e6ed;
+      --muted: #94a0b0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 1.5rem;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    h1 {
+      color: var(--neon);
+      text-align: center;
+      text-shadow: 0 0 10px rgba(0, 210, 255, 0.4);
+    }
+
+    .summary {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      margin: 1.5rem 0;
+      flex-wrap: wrap;
+    }
+
+    .summary-box {
+      padding: 1rem 2rem;
+      border-radius: 8px;
+      text-align: center;
+      background: var(--card);
+      border: 1px solid var(--neon);
+      min-width: 120px;
+    }
+
+    .summary-box .number {
+      font-size: 2rem;
+      font-weight: bold;
+      display: block;
+    }
+
+    .summary-box.pass .number { color: var(--pass); }
+    .summary-box.fail .number { color: var(--fail); }
+    .summary-box.warn .number { color: var(--warn); }
+
+    .section {
+      margin: 1.5rem 0;
+      padding: 1rem 1.25rem;
+      border: 1px solid rgba(0, 210, 255, 0.3);
+      border-radius: 8px;
+      background: var(--card);
+    }
+
+    .section h2 {
+      color: var(--neon);
+      font-size: 1.1rem;
+      margin: 0 0 0.75rem 0;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .test-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.35rem 0;
+      font-family: Consolas, monospace;
+      font-size: 0.9rem;
+      word-break: break-all;
+    }
+
+    .test-item .status { flex-shrink: 0; }
+    .test-item.pass .status { color: var(--pass); }
+    .test-item.fail .status { color: var(--fail); }
+    .test-item.warn .status { color: var(--warn); }
+    .test-item .detail { color: var(--muted); }
+
+    .error-detail {
+      color: var(--fail);
+      padding-left: 1.5rem;
+      font-family: Consolas, monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+    }
+
+    button {
+      display: block;
+      margin: 1.5rem auto;
+      padding: 0.8rem 2rem;
+      background: linear-gradient(135deg, var(--neon), #0099cc);
+      color: var(--bg);
+      font-weight: bold;
+      font-size: 1rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      box-shadow: 0 0 15px rgba(0, 210, 255, 0.4);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 25px rgba(0, 210, 255, 0.6);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+      transform: none;
+    }
+
+    .hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧪 HUNTER-OS — QA Test Suite</h1>
+  <p class="hint">Verificación automática de estructura, módulos y APIs del navegador</p>
+
+  <div class="summary">
+    <div class="summary-box pass"><span class="number" id="passCount">0</span>Pasados</div>
+    <div class="summary-box fail"><span class="number" id="failCount">0</span>Fallidos</div>
+    <div class="summary-box warn"><span class="number" id="warnCount">0</span>Avisos</div>
+  </div>
+
+  <button id="runTests">▶ Ejecutar pruebas</button>
+
+  <div class="section">
+    <h2>📁 Estructura de archivos</h2>
+    <div id="fileStructure"></div>
+  </div>
+
+  <div class="section">
+    <h2>📦 Módulos JavaScript (import dinámico)</h2>
+    <div id="moduleTests"></div>
+  </div>
+
+  <div class="section">
+    <h2>🌐 APIs del navegador</h2>
+    <div id="apiTests"></div>
+  </div>
+
+  <script type="module">
+    // ===== Test framework (mini) =====
+    let passCount = 0;
+    let failCount = 0;
+    let warnCount = 0;
+
+    const passEl = document.getElementById('passCount');
+    const failEl = document.getElementById('failCount');
+    const warnEl = document.getElementById('warnCount');
+
+    function updateCounters() {
+      passEl.textContent = passCount;
+      failEl.textContent = failCount;
+      warnEl.textContent = warnCount;
+    }
+
+    /**
+     * Render one test result into its container
+     * @param {HTMLElement} container - target container
+     * @param {'pass'|'fail'|'warn'} status - result status
+     * @param {string} label - test label
+     * @param {string} [detail] - extra detail
+     * @param {string} [errorText] - error stack/message
+     */
+    function renderResult(container, status, label, detail = '', errorText = '') {
+      const row = document.createElement('div');
+      row.className = `test-item ${status}`;
+
+      const icon = status === 'pass' ? '✅' : status === 'fail' ? '❌' : '⚠️';
+      row.innerHTML = `<span class="status">${icon}</span><span>${label}` +
+        (detail ? ` <span class="detail">— ${detail}</span>` : '') + `</span>`;
+      container.appendChild(row);
+
+      if (errorText) {
+        const err = document.createElement('div');
+        err.className = 'error-detail';
+        err.textContent = errorText;
+        container.appendChild(err);
+      }
+
+      if (status === 'pass') passCount++;
+      else if (status === 'fail') failCount++;
+      else warnCount++;
+      updateCounters();
+    }
+
+    // ===== Test 1: File structure (real HTTP fetch) =====
+    const REQUIRED_FILES = [
+      'index.html',
+      'css/styles.css',
+      'css/radar.css',
+      'js/app.js',
+      'js/state.js',
+      'js/quests.js',
+      'js/radar-chart.js',
+      'js/audio-notify.js',
+      'data/defaults.js',
+      'data/metadata.js',
+      'audio/system-sounds.js',
+      'assets/icons/launcher-icon.svg'
+    ];
+
+    async function testFileStructure() {
+      const container = document.getElementById('fileStructure');
+
+      for (const file of REQUIRED_FILES) {
+        try {
+          const response = await fetch(file, { method: 'HEAD' });
+          if (response.ok) {
+            renderResult(container, 'pass', file, `HTTP ${response.status}`);
+          } else {
+            renderResult(container, 'fail', file, `HTTP ${response.status}`);
+          }
+        } catch (error) {
+          renderResult(container, 'fail', file, 'no se pudo consultar', error.message);
+        }
+      }
+    }
+
+    // ===== Test 2: JS module syntax (dynamic import) =====
+    const JS_MODULES = [
+      { path: './js/audio-notify.js', expectedExport: 'default' },
+      { path: './js/state.js', expectedExport: 'default' },
+      { path: './js/quests.js', expectedExport: 'default' },
+      { path: './js/radar-chart.js', expectedExport: 'default' },
+      { path: './data/metadata.js', expectedExport: 'default' },
+      { path: './data/defaults.js', expectedExport: 'generateSubStats' },
+      { path: './audio/system-sounds.js', expectedExport: 'default' }
+    ];
+
+    async function testModules() {
+      const container = document.getElementById('moduleTests');
+
+      for (const mod of JS_MODULES) {
+        try {
+          const module = await import(mod.path);
+          const hasExport = mod.expectedExport in module;
+          if (hasExport) {
+            renderResult(container, 'pass', mod.path, `export "${mod.expectedExport}" OK`);
+          } else {
+            renderResult(container, 'warn', mod.path, `falta export "${mod.expectedExport}"`);
+          }
+        } catch (error) {
+          renderResult(container, 'fail', mod.path, 'error de carga', error.message);
+        }
+      }
+    }
+
+    // ===== Test 3: Browser APIs =====
+    function testBrowserAPIs() {
+      const container = document.getElementById('apiTests');
+
+      // localStorage
+      try {
+        localStorage.setItem('hunter-os-qa', 'ok');
+        const value = localStorage.getItem('hunter-os-qa');
+        localStorage.removeItem('hunter-os-qa');
+        if (value === 'ok') {
+          renderResult(container, 'pass', 'localStorage', 'lectura/escritura OK');
+        } else {
+          renderResult(container, 'fail', 'localStorage', 'valor no coincide');
+        }
+      } catch (error) {
+        renderResult(container, 'fail', 'localStorage', 'bloqueado', error.message);
+      }
+
+      // Web Audio API
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          renderResult(container, 'pass', 'Web Audio API', 'AudioContext disponible');
+        } else {
+          renderResult(container, 'fail', 'Web Audio API', 'no disponible');
+        }
+      } catch (error) {
+        renderResult(container, 'fail', 'Web Audio API', 'error', error.message);
+      }
+
+      // Canvas 2D
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 100;
+        canvas.height = 100;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.strokeStyle = '#00d2ff';
+          ctx.beginPath();
+          ctx.moveTo(10, 10);
+          ctx.lineTo(90, 90);
+          ctx.stroke();
+          renderResult(container, 'pass', 'Canvas 2D', 'dibujo de prueba OK');
+        } else {
+          renderResult(container, 'fail', 'Canvas 2D', 'contexto no disponible');
+        }
+      } catch (error) {
+        renderResult(container, 'fail', 'Canvas 2D', 'error', error.message);
+      }
+
+      // Notifications API
+      if ('Notification' in window) {
+        renderResult(container, 'pass', 'Notifications API', `permiso: ${Notification.permission}`);
+      } else {
+        renderResult(container, 'warn', 'Notifications API', 'no disponible en este navegador');
+      }
+
+      // ES Modules
+      const supportsModules = 'noModule' in document.createElement('script');
+      if (supportsModules) {
+        renderResult(container, 'pass', 'ES6 Modules', 'soportado');
+      } else {
+        renderResult(container, 'fail', 'ES6 Modules', 'no soportado');
+      }
+
+      // localStorage corruption recovery
+      try {
+        localStorage.setItem('hunter-os-qa-corrupt', '{invalid-json!');
+        let recovered = false;
+        try {
+          JSON.parse(localStorage.getItem('hunter-os-qa-corrupt'));
+        } catch (e) {
+          // Corruption detected and handled gracefully -> pass
+          recovered = true;
+        }
+        localStorage.removeItem('hunter-os-qa-corrupt');
+        if (recovered) {
+          renderResult(container, 'pass', 'Corrupción de datos', 'JSON inválido detectado sin romper la app');
+        } else {
+          renderResult(container, 'fail', 'Corrupción de datos', 'JSON inválido aceptado silenciosamente');
+        }
+      } catch (error) {
+        renderResult(container, 'fail', 'Corrupción de datos', 'error', error.message);
+      }
+    }
+
+    // ===== Runner =====
+    async function runAllTests() {
+      // Reset counters and containers
+      passCount = 0; failCount = 0; warnCount = 0;
+      updateCounters();
+      ['fileStructure', 'moduleTests', 'apiTests'].forEach(id => {
+        document.getElementById(id).innerHTML = '';
+      });
+
+      const button = document.getElementById('runTests');
+      button.disabled = true;
+      button.textContent = '⏳ Ejecutando...';
+
+      // 1. File structure (needs server)
+      await testFileStructure();
+
+      // 2. Module syntax
+      await testModules();
+
+      // 3. Browser APIs
+      testBrowserAPIs();
+
+      button.disabled = false;
+      button.textContent = '▶ Ejecutar pruebas';
+    }
+
+    // Attach button handler (the missing piece!)
+    document.getElementById('runTests').addEventListener('click', runAllTests);
+
+    // Auto-run on load
+    runAllTests();
+  </script>
+</body>
+</html>

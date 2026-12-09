@@ -1,0 +1,453 @@
+/* HUNTER-OS Radar Chart Styles
+ * Specialized styles for spider/radar charts and sub-chart modals
+ */
+
+/* ===== Radar Chart Container ===== */
+.radar-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 2rem;
+  position: relative;
+}
+
+.radar-canvas-wrapper {
+  position: relative;
+  display: inline-block;
+  /* 1000x1000 canvas scaled down in CSS */
+  width: 100%;
+  max-width: 600px;
+}
+
+#radarChart {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 10px rgba(0, 210, 255, 0.3));
+  cursor: pointer;
+}
+
+#radarChart:hover {
+  filter: drop-shadow(0 0 20px rgba(0, 210, 255, 0.5));
+}
+
+/* ===== Radar Chart Labels ===== */
+.radar-label {
+  position: absolute;
+  font-weight: 600;
+  font-size: 1.1rem;
+  color: var(--neon-blue);
+  text-shadow: 0 0 5px var(--neon-blue-dim);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+/* Sub-chart modal labels */
+.sub-chart-label {
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+/* ===== Sub-Chart Modal ===== */
+.modal-overlay {
+  /* Reuse base modal styles from styles.css */
+}
+
+.sub-chart-container {
+  background-color: var(--bg-card);
+  border: var(--border-glow);
+  border-radius: var(--border-radius);
+  padding: 1.5rem;
+  max-width: 700px;
+  width: 90%;
+  max-height: 85vh;
+  overflow-y: auto;
+  box-shadow: var(--neon-glow);
+}
+
+.sub-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-glow);
+}
+
+.sub-chart-title {
+  font-size: 1.5rem;
+  color: var(--neon-blue);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.stat-info-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(0, 210, 255, 0.2);
+  border-radius: var(--border-radius);
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.stat-icon {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(0, 210, 255, 0.2), rgba(0, 210, 255, 0.05));
+  border: 2px solid var(--neon-blue);
+  box-shadow: var(--neon-glow);
+}
+
+.stat-icon svg {
+  width: 32px;
+  height: 32px;
+  color: var(--neon-blue);
+}
+
+.stat-details h3 {
+  font-size: 1.8rem;
+  color: var(--neon-blue);
+  margin-bottom: 0.25rem;
+}
+
+.stat-details .current-level {
+  font-size: 1rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.stat-details .xp-summary {
+  display: flex;
+  gap: 2rem;
+  margin-top: 0.5rem;
+}
+
+.xp-stat {
+  text-align: center;
+}
+
+.xp-stat-value {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.xp-stat-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+/* ===== Sub-Chart Categories ===== */
+.sub-chart-categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.5rem;
+}
+
+/* Empty state for sub-chart */
+.sub-chart-empty {
+  text-align: center;
+  padding: 3rem;
+  color: var(--text-muted);
+}
+
+.sub-chart-empty-icon {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.sub-chart-empty h3 {
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+}
+
+.sub-chart-empty p {
+  margin-bottom: 1.5rem;
+}
+
+/* ===== Task List in Sub-Chart ===== */
+.sub-chart-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.sub-chart-task-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(0, 210, 255, 0.2);
+  border-radius: var(--border-radius);
+  padding: 1rem;
+  transition: all 0.3s;
+}
+
+.sub-chart-task-card:hover {
+  border-color: var(--neon-blue);
+  box-shadow: var(--neon-blue-dim);
+}
+
+.sub-chart-task-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.sub-chart-task-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sub-chart-task-xp {
+  font-size: 0.85rem;
+  color: var(--accent-gold);
+  font-weight: 600;
+}
+
+.task-description {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.75rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.task-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.check-btn {
+  padding: 0.5rem 1rem;
+  background: linear-gradient(135deg, var(--neon-blue), #0099cc);
+  color: var(--bg-primary);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  border: none;
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  box-shadow: 0 2px 8px rgba(0, 210, 255, 0.3);
+}
+
+.check-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--neon-glow);
+  filter: brightness(1.1);
+}
+
+.check-btn.completed {
+  background: linear-gradient(135deg, var(--success-green), #00aa70);
+  cursor: default;
+  box-shadow: none;
+  opacity: 0.7;
+}
+
+.check-btn.completed:hover {
+  transform: none;
+  filter: none;
+}
+
+/* ===== Heatmap Grid ===== */
+.heatmap-container {
+  margin-top: 2rem;
+}
+
+.heatmap-title {
+  font-size: 1.2rem;
+  color: var(--text-primary);
+  margin-bottom: 1rem;
+  text-transform: uppercase;
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.5rem;
+}
+
+.heatmap-slot {
+  aspect-ratio: 1;
+  background-color: rgba(0, 210, 255, 0.1);
+  border-radius: 4px;
+  position: relative;
+}
+
+.heatmap-slot.filled {
+  background-color: rgba(0, 210, 255, 0.3);
+  box-shadow: 0 0 5px rgba(0, 210, 255, 0.2);
+}
+
+.heatmap-slot.completed {
+  background-color: var(--success-green);
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.3);
+}
+
+.heatmap-slot.today {
+  border: 2px solid var(--neon-blue);
+  box-shadow: 0 0 10px rgba(0, 210, 255, 0.4);
+}
+
+.heatmap-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: var(--bg-card);
+  border: var(--border-glow);
+  border-radius: var(--border-radius);
+  padding: 0.5rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0.2s;
+  z-index: 10;
+}
+
+.heatmap-slot:hover .heatmap-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ===== Level Progress Bar ===== */
+.level-progress-container {
+  margin-top: 1rem;
+}
+
+.level-progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.5rem;
+}
+
+.level-progress-bar {
+  width: 100%;
+  height: 12px;
+  background-color: var(--bg-secondary);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 210, 255, 0.2);
+}
+
+.level-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--neon-blue), var(--success-green));
+  transition: width 0.5s ease-out;
+  box-shadow: 0 0 10px var(--neon-blue);
+}
+
+/* ===== Arrow Navigation ===== */
+.arrow-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 2rem;
+}
+
+.arrow-btn {
+  background: none;
+  border: var(--border-glow);
+  color: var(--neon-blue);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s;
+  font-size: 1.5rem;
+}
+
+.arrow-btn:hover {
+  background-color: var(--neon-blue-dim);
+  box-shadow: var(--neon-glow);
+}
+
+.arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* ===== Mobile Adjustments ===== */
+@media (max-width: 768px) {
+  .sub-chart-container {
+    padding: 1rem;
+    max-width: 95%;
+  }
+
+  .stat-info-card {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .stat-info-card .stat-icon {
+    margin: 0 auto;
+  }
+
+  .sub-chart-categories {
+    grid-template-columns: 1fr;
+  }
+
+  .heatmap-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.25rem;
+  }
+
+  .heatmap-slot {
+    aspect-ratio: auto;
+    height: 24px;
+  }
+
+  .modal-overlay {
+    padding: 1rem;
+  }
+
+  .modal-content {
+    padding: 1.5rem;
+  }
+}
+
+/* ===== Accessibility ===== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Focus styles for keyboard navigation */
+.radar-canvas-wrapper:focus-within,
+.sub-chart-card:focus-within,
+.check-btn:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 210, 255, 0.4);
+}
+
+.check-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 210, 255, 0.4);
+}

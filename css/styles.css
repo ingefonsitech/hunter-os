@@ -1,0 +1,568 @@
+/* HUNTER-OS Global Styles
+ * Dark theme with neon glow aesthetic
+ */
+
+/* ===== CSS Variables ===== */
+:root {
+  --bg-primary: #050a14;
+  --bg-secondary: #0a101f;
+  --bg-card: #121a2e;
+  --card-hover: #1a2545;
+  --text-primary: #e0e6ed;
+  --text-secondary: #94a0b0;
+  --text-muted: #5a6a7a;
+  --neon-blue: #00d2ff;
+  --neon-blue-dim: rgba(0, 210, 255, 0.15);
+  --neon-glow: 0 0 10px var(--neon-blue), 0 0 20px rgba(0, 210, 255, 0.3);
+  --accent-gold: #ffd700;
+  --accent-glow: 0 0 10px var(--accent-gold), 0 0 20px rgba(255, 215, 0, 0.3);
+  --danger-red: #ff3b5c;
+  --success-green: #00ff9d;
+
+  --font-primary: 'Rajdhani', system-ui, sans-serif;
+
+  --border-radius: 8px;
+  --border-glow: 1px solid rgba(0, 210, 255, 0.3);
+}
+
+/* ===== Global Reset ===== */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100vh;
+  font-family: var(--font-primary);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ===== Typography ===== */
+h1, h2, h3, h4 {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 1rem;
+}
+
+h1 {
+  font-size: 2.5rem;
+  color: var(--neon-blue);
+  text-shadow: var(--neon-glow);
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.8rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-glow);
+  padding-bottom: 0.5rem;
+}
+
+h3 {
+  font-size: 1.5rem;
+}
+
+p {
+  color: var(--text-secondary);
+  margin-bottom: 1rem;
+}
+
+a {
+  color: var(--neon-blue);
+  text-decoration: none;
+  transition: color 0.3s, text-shadow 0.3s;
+}
+
+a:hover {
+  color: var(--accent-gold);
+  text-shadow: var(--accent-glow);
+}
+
+/* ===== Layout ===== */
+.app-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* ===== Card Components ===== */
+.card {
+  background-color: var(--bg-card);
+  border: var(--border-glow);
+  border-radius: var(--border-radius);
+  padding: 1.5rem;
+  transition: background-color 0.3s, box-shadow 0.3s;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.card:hover {
+  background-color: var(--card-hover);
+  box-shadow: var(--neon-glow);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 0;
+  border-bottom: 1px solid rgba(0, 210, 255, 0.2);
+  margin-bottom: 1rem;
+}
+
+.card-title {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--neon-blue);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* ===== Button Components ===== */
+.btn {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  background: linear-gradient(135deg, var(--neon-blue), #0099cc);
+  color: var(--bg-primary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  border: none;
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
+  box-shadow: 0 4px 12px rgba(0, 210, 255, 0.4);
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--neon-glow);
+  filter: brightness(1.1);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+.btn-secondary {
+  background: linear-gradient(135deg, var(--card-hover), var(--bg-card));
+  color: var(--text-primary);
+  box-shadow: 0 4px 12px rgba(0, 210, 255, 0.2);
+}
+
+.btn-secondary:hover {
+  background: linear-gradient(135deg, var(--bg-secondary), var(--bg-card));
+  box-shadow: var(--border-glow);
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, var(--danger-red), #cc2a4a);
+  color: var(--bg-primary);
+}
+
+.btn-danger:hover {
+  box-shadow: 0 4px 12px rgba(255, 59, 92, 0.4);
+}
+
+/* ===== Status Badges ===== */
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.badge-mandatory {
+  background-color: var(--danger-red);
+  color: var(--bg-primary);
+  box-shadow: 0 0 8px rgba(255, 59, 92, 0.4);
+}
+
+.badge-side {
+  background-color: var(--neon-blue);
+  color: var(--bg-primary);
+  box-shadow: 0 0 8px rgba(0, 210, 255, 0.4);
+}
+
+.badge-rank {
+  background: linear-gradient(135deg, var(--accent-gold), #ffcc33);
+  color: var(--bg-primary);
+  box-shadow: var(--accent-glow);
+}
+
+/* ===== Progress Bars ===== */
+.progress-bar {
+  width: 100%;
+  height: 10px;
+  background-color: var(--bg-secondary);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 0.5rem 0;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--neon-blue), #00ff9d);
+  transition: width 0.5s ease-out;
+  box-shadow: 0 0 10px var(--neon-blue);
+}
+
+.progress-bar-fill.complete {
+  background: linear-gradient(90deg, var(--success-green), var(--neon-blue));
+}
+
+/* ===== Stats Display ===== */
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--neon-blue);
+  text-shadow: var(--neon-glow);
+}
+
+.level-display {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.level-badge {
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 0.5rem 1rem;
+  background: var(--bg-card);
+  border: var(--border-glow);
+  border-radius: var(--border-radius);
+}
+
+.rank-display {
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: var(--accent-gold);
+  text-shadow: var(--accent-glow);
+}
+
+/* ===== Quest List ===== */
+.quest-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.quest-item {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(0, 210, 255, 0.2);
+  border-radius: var(--border-radius);
+  transition: all 0.3s;
+  cursor: pointer;
+}
+
+.quest-item:hover {
+  border-color: var(--neon-blue);
+  box-shadow: var(--neon-blue-dim);
+  transform: translateY(-2px);
+}
+
+.quest-item.completed {
+  opacity: 0.6;
+  background-color: rgba(0, 210, 255, 0.05);
+}
+
+.quest-item.completed:hover {
+  opacity: 1;
+}
+
+.quest-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+}
+
+.quest-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* ===== Achievement Cards ===== */
+.achievement-card {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(0, 210, 255, 0.2);
+  border-radius: var(--border-radius);
+}
+
+.achievement-icon {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--bg-card), var(--bg-secondary));
+  border: var(--border-glow);
+}
+
+.achievement-icon.trophy {
+  color: var(--accent-gold);
+}
+
+.achievement-icon.bronze {
+  color: #cd7f32;
+}
+
+.achievement-icon.silver {
+  color: #c0c0c0;
+}
+
+.achievement-icon.gold {
+  color: var(--accent-gold);
+}
+
+.achievement-text h4 {
+  font-size: 1rem;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.achievement-text span {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.achievement-card.unlocked {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 8px rgba(255, 215, 0, 0.3);
+}
+
+/* ===== Modal Overlay ===== */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(5, 10, 20, 0.8);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s, visibility 0.3s;
+}
+
+.modal-overlay.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.modal-content {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-card);
+  border: var(--border-glow);
+  border-radius: var(--border-radius);
+  padding: 2rem;
+  max-width: 500px;
+  width: 90%;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--neon-glow);
+  transform: scale(0.9);
+  transition: transform 0.3s;
+}
+
+.modal-overlay.active .modal-content {
+  transform: scale(1);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-glow);
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.5rem;
+  cursor: pointer;
+  transition: color 0.3s, transform 0.3s;
+}
+
+.modal-close:hover {
+  color: var(--danger-red);
+  transform: rotate(90deg);
+}
+
+/* ===== Toast Notifications ===== */
+.toast {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  padding: 1rem 1.5rem;
+  background: linear-gradient(135deg, var(--bg-card), var(--bg-secondary));
+  border: var(--border-glow);
+  border-radius: var(--border-radius);
+  box-shadow: var(--neon-glow);
+  opacity: 0;
+  transform: translateX(100%);
+  transition: opacity 0.3s, transform 0.3s;
+  z-index: 1100;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.toast.achievement {
+  border-color: var(--accent-gold);
+  box-shadow: var(--accent-glow);
+}
+
+.toast.warning {
+  border-color: var(--danger-red);
+}
+
+/* ===== Responsive Design ===== */
+@media (max-width: 768px) {
+  .app-container {
+    padding: 1rem;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+  }
+
+  h2 {
+    font-size: 1.5rem;
+  }
+
+  .level-display,
+  .rank-display {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .quest-list {
+    grid-template-columns: 1fr;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+
+  .btn {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+/* ===== Animations ===== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    box-shadow: var(--neon-glow);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(0, 210, 255, 0.5);
+  }
+}
+
+.pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes shine {
+  0% {
+    background-position: -200%;
+  }
+  100% {
+    background-position: 200%;
+  }
+}
+
+.shine {
+  background: linear-gradient(90deg, transparent, var(--neon-blue), transparent);
+  background-size: 200% 100%;
+  animation: shine 2s infinite;
+}
+
+/* ===== Helper Classes ===== */
+.hidden {
+  display: none !important;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.mt-1 {
+  margin-top: 1rem;
+}
+
+.mt-2 {
+  margin-top: 2rem;
+}
+
+.mb-1 {
+  margin-bottom: 1rem;
+}
+
+.mb-2 {
+  margin-bottom: 2rem;
+}
+
+.gap-1 {
+  gap: 1rem;
+}

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="launcher-title">
+  <title id="launcher-title">HUNTER-OS Launcher Icon</title>
+
+  <!-- Dark background with rounded corners -->
+  <rect width="512" height="512" rx="96" fill="#050a14"/>
+
+  <!-- Radar concentric rings -->
+  <g fill="none" stroke="#00d2ff" stroke-opacity="0.25" stroke-width="4">
+    <circle cx="256" cy="256" r="180"/>
+    <circle cx="256" cy="256" r="120"/>
+    <circle cx="256" cy="256" r="60"/>
+  </g>
+
+  <!-- Radar axes (5-point star) -->
+  <g stroke="#00d2ff" stroke-opacity="0.5" stroke-width="4">
+    <line x1="256" y1="256" x2="256" y2="76"/>
+    <line x1="256" y1="256" x2="427" y2="201"/>
+    <line x1="256" y1="256" x2="362" y2="403"/>
+    <line x1="256" y1="256" x2="150" y2="403"/>
+    <line x1="256" y1="256" x2="85" y2="201"/>
+  </g>
+
+  <!-- Data polygon with neon glow -->
+  <polygon points="256,106 396,231 346,386 176,366 116,211"
+           fill="#00d2ff" fill-opacity="0.15"
+           stroke="#00d2ff" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Center node -->
+  <circle cx="256" cy="256" r="14" fill="#ffd700"/>
+  <circle cx="256" cy="256" r="22" fill="none" stroke="#ffd700" stroke-width="4" stroke-opacity="0.6"/>
+</svg>
