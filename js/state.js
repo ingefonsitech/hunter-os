@@ -3,10 +3,36 @@
  * and midnight rollover (daily reset + penalties for missed mandatory quests).
  */
 
+import { addDays, isDayKey, toDayKey } from './day-key.js';
+import {
+  createDefaultState,
+  generateSubStats,
+  normalizeAchievements,
+  STAT_SEEDS
+} from '../data/defaults.js';
+import {
+  DEFAULT_HISTORY_RETENTION_DAYS,
+  backupHistory as writeHistoryBackup,
+  calculateStreak,
+  createDayEntry,
+  exportHistoryJSON,
+  getDay,
+  importHistoryJSON,
+  normalizeHistory,
+  pruneHistory,
+  restoreHistory as readHistoryBackup,
+  summarize
+} from './history-manager.js';
+
+// Day-key helpers are re-exported for modules that consumed them from here.
+export { addDays, isDayKey, toDayKey } from './day-key.js';
+
 const STORAGE_KEY = 'hunter-os';
 const BACKUP_KEY = 'hunter-os-backup-v1';
 const AUTO_SAVE_INTERVAL_MS = 30 * 1000;
 const PENDING_EVENT_LIMIT = 20;
+const VALID_RANKS = new Set(['E', 'D', 'C', 'B', 'A', 'S']);
+const FORBIDDEN_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
 
 /* Events emitted before any subscriber is registered (e.g. the midnight
  * rollover that happens while the module boots) are queued so the UI can still
@@ -22,17 +48,6 @@ const QUEUED_EVENT_TYPES = new Set([
   'stateBackup'
 ]);
 
-/* Canonical stat seeds: the radar chart, quests and rollover all rely on
- * exactly these five ids, so unknown ids are dropped during normalization.
- */
-const DEFAULT_STAT_SEEDS = [
-  { id: 'STR', name: 'fuerza', category: 'fisica' },
-  { id: 'VIT', name: 'vitalidad', category: 'salud' },
-  { id: 'INT', name: 'inteligencia', category: 'mental' },
-  { id: 'DIS', name: 'disciplina', category: 'productividad' },
-  { id: 'CHA', name: 'carisma', category: 'social' }
-];
-
 /**
  * Resolve the browser localStorage, tolerating private mode / disabled storage
  * @returns {Storage|null} localStorage when available
@@ -44,62 +59,6 @@ function resolveDefaultStorage() {
     console.error('HUNTER-OS: localStorage is not accessible:', error);
     return null;
   }
-}
-
-/**
- * Format a calendar day as "YYYY-MM-DD"
- * @param {number} year - Full year
- * @param {number} month - 1-based month
- * @param {number} day - Day of month
- * @returns {string} Day key
- */
-function formatDayKey(year, month, day) {
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-/**
- * Convert a date into a local ISO day key ("YYYY-MM-DD")
- * A habit tracker must roll over at local midnight, so the key is derived from
- * local calendar components. Timestamps (`completedAt`, `recordedAt`) stay UTC.
- * @param {Date|string|number} [date] - Source date (defaults to now)
- * @returns {string|null} Day key or null when the date is invalid
- */
-export function toDayKey(date = new Date()) {
-  const value = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(value.getTime())) return null;
-  return formatDayKey(value.getFullYear(), value.getMonth() + 1, value.getDate());
-}
-
-/**
- * Validate an ISO day key
- * @param {any} value - Candidate value
- * @returns {boolean} True when value is a real calendar day
- */
-export function isDayKey(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-
-  const [year, month, day] = value.split('-').map(Number);
-  const probe = new Date(Date.UTC(year, month - 1, day));
-
-  return probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day;
-}
-
-/**
- * Shift an ISO day key by a number of days (DST-safe: pure calendar math)
- * @param {string} dayKey - Source day key
- * @param {number} amount - Days to add (can be negative)
- * @returns {string|null} Shifted day key
- */
-export function addDays(dayKey, amount) {
-  if (!isDayKey(dayKey)) return null;
-
-  const [year, month, day] = dayKey.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  date.setUTCDate(date.getUTCDate() + amount);
-
-  return formatDayKey(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
 }
 
 /**
@@ -148,25 +107,7 @@ export class StateManager {
    * @returns {object} Default state structure
    */
   getDefaultState() {
-    return {
-      lastSavedDate: toDayKey(this.now()),
-      userProfile: {
-        level: 1,
-        rank: 'E',
-        xp: 0,
-        stats: DEFAULT_STAT_SEEDS.map(seed => ({
-          id: seed.id,
-          name: seed.name,
-          category: seed.category,
-          value: 1,
-          xp: 0,
-          subStats: []
-        }))
-      },
-      quests: [],
-      history: {},
-      achievements: []
-    };
+    return createDefaultState({ dayKey: toDayKey(this.now()) });
   }
 
   /**
@@ -226,7 +167,10 @@ export class StateManager {
       return null;
     }
 
-    const type = task.type === 'side' ? 'side' : 'mandatory';
+    /* An unknown type must never become penalizable: only an explicit
+     * "mandatory" is required, everything else is an optional side quest.
+     */
+    const type = task.type === 'mandatory' ? 'mandatory' : 'side';
     const completed = task.completed === true;
 
     return {
@@ -235,7 +179,7 @@ export class StateManager {
       description: typeof task.description === 'string' ? task.description : '',
       type,
       xp: Math.max(0, this.toNumber(task.xp, 0)),
-      required: typeof task.required === 'boolean' ? task.required : type === 'mandatory',
+      required: type === 'mandatory',
       completed,
       // A completion timestamp without a completed flag is an impossible record.
       completedAt: completed && typeof task.completedAt === 'string' ? task.completedAt : null,
@@ -261,6 +205,7 @@ export class StateManager {
     return {
       id: this.uniqueId(candidateId, context.subStatIds),
       name: typeof subStat.name === 'string' && subStat.name ? subStat.name : seed.name,
+      icon: typeof subStat.icon === 'string' && subStat.icon ? subStat.icon : seed.icon,
       value: this.clampNumber(subStat.value, 0, 100, 0),
       xp: Math.max(0, this.toNumber(subStat.xp, 0)),
       tasks: Array.isArray(subStat.tasks)
@@ -277,8 +222,8 @@ export class StateManager {
    * @returns {object} Safe state object
    */
   normalizeState(raw) {
-    const source = raw && typeof raw === 'object' ? raw : {};
-    const profile = source.userProfile && typeof source.userProfile === 'object'
+    const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const profile = source.userProfile && typeof source.userProfile === 'object' && !Array.isArray(source.userProfile)
       ? source.userProfile
       : {};
     const incomingStats = Array.isArray(profile.stats) ? profile.stats : [];
@@ -288,29 +233,43 @@ export class StateManager {
       lastSavedDate: isDayKey(source.lastSavedDate) ? source.lastSavedDate : toDayKey(this.now()),
       userProfile: {
         level: Math.max(1, this.toNumber(profile.level, 1)),
-        rank: typeof profile.rank === 'string' && profile.rank ? profile.rank : 'E',
+        rank: VALID_RANKS.has(profile.rank) ? profile.rank : 'E',
         xp: Math.max(0, this.toNumber(profile.xp, 0)),
-        stats: DEFAULT_STAT_SEEDS.map(seed => {
+        stats: STAT_SEEDS.map(seed => {
           const incoming = incomingStats.find(stat => stat && stat.id === seed.id) || {};
+          const incomingSubStats = Array.isArray(incoming.subStats)
+            ? incoming.subStats
+              .map(subStat => this.normalizeSubStat(subStat, seed, context))
+              .filter(Boolean)
+            : [];
+          const taskCount = incomingSubStats.reduce((total, subStat) => total + subStat.tasks.length, 0);
+          /* Legacy Step 2 profiles (empty sub-stats) and taskless stats are
+           * repaired here so StateManager owns the data contract; app.js no
+           * longer has to seed quests on boot.
+           */
+          const subStats = incomingSubStats.length === 0 || taskCount === 0
+            ? generateSubStats(seed.id)
+              .map(subStat => this.normalizeSubStat(subStat, seed, context))
+              .filter(Boolean)
+            : incomingSubStats;
+
           return {
             id: seed.id,
             name: typeof incoming.name === 'string' && incoming.name ? incoming.name : seed.name,
             category: typeof incoming.category === 'string' && incoming.category ? incoming.category : seed.category,
+            icon: typeof incoming.icon === 'string' && incoming.icon ? incoming.icon : seed.icon,
             value: this.clampNumber(incoming.value, 0, 100, 1),
             xp: Math.max(0, this.toNumber(incoming.xp, 0)),
-            subStats: Array.isArray(incoming.subStats)
-              ? incoming.subStats
-                .map(subStat => this.normalizeSubStat(subStat, seed, context))
-                .filter(Boolean)
-              : []
+            subStats
           };
         })
       },
-      quests: Array.isArray(source.quests) ? source.quests : [],
-      history: source.history && typeof source.history === 'object' && !Array.isArray(source.history)
-        ? source.history
-        : {},
-      achievements: Array.isArray(source.achievements) ? source.achievements : []
+      // The mirror is derived from `stats[].tasks`; stale copies are dropped.
+      quests: [],
+      history: pruneHistory(normalizeHistory(source.history), {
+        endDay: toDayKey(this.now())
+      }),
+      achievements: normalizeAchievements(source.achievements)
     };
   }
 
@@ -364,7 +323,7 @@ export class StateManager {
       console.error('HUNTER-OS: stored state is corrupted, trying snapshot backup:', error);
     }
 
-    if (!parsed || typeof parsed !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       const backup = this.readBackup();
 
       if (!backup) {
@@ -475,7 +434,19 @@ export class StateManager {
    * @param {any} value - New value
    */
   set(key, value) {
+    if (typeof key !== 'string' || !key) {
+      console.warn('HUNTER-OS: set() requires a state path');
+      return;
+    }
+
     const keys = key.split('.');
+
+    // Reject prototype-pollution paths coming from untrusted input.
+    if (keys.some(segment => FORBIDDEN_PATH_SEGMENTS.has(segment))) {
+      console.warn('HUNTER-OS: set() rejected an unsafe state path:', key);
+      return;
+    }
+
     let target = this.state;
 
     for (let i = 0; i < keys.length - 1; i++) {
@@ -507,9 +478,12 @@ export class StateManager {
    * @returns {any} State value
    */
   get(key, defaultValue = null) {
+    if (typeof key !== 'string' || !key) return defaultValue;
+
     let target = this.state;
 
     for (const part of key.split('.')) {
+      if (FORBIDDEN_PATH_SEGMENTS.has(part)) return defaultValue;
       if (target === undefined || target === null) {
         return defaultValue;
       }
@@ -627,7 +601,11 @@ export class StateManager {
    * @returns {object|null} Rollover report when a new day was applied
    */
   checkMidnightRollover(lastSavedDate) {
-    const start = isDayKey(lastSavedDate) ? lastSavedDate : this.trackedDay;
+    const candidate = isDayKey(lastSavedDate) ? lastSavedDate : this.trackedDay;
+    // Never move the tracked day backwards (clock changes/travel would replay penalties).
+    const start = candidate && this.trackedDay && candidate < this.trackedDay
+      ? this.trackedDay
+      : candidate;
     return this.ensureCurrentDay(start);
   }
 
@@ -642,8 +620,9 @@ export class StateManager {
     const start = isDayKey(fromDay) ? fromDay : today;
 
     if (start >= today) {
-      // Same day (or the clock moved backwards): keep tracking today.
-      this.trackedDay = today;
+      /* Same day, or the clock moved backwards (travel/device clock): keep the
+       * later tracked day so already-finalized days cannot be penalized twice. */
+      this.trackedDay = start;
       return null;
     }
 
@@ -664,42 +643,55 @@ export class StateManager {
     let totalPenaltyXP = 0;
 
     missedDays.forEach((day, index) => {
-      const statsToPenalize = new Set(snapshot.missedTasks.map(entry => entry.statId));
+      const previous = this.state.history[day];
+      /* A day that already has a history entry was finalized by an earlier
+       * rollover (or imported): never replay its penalties. This makes the
+       * rollover idempotent across clock changes and repeated calls.
+       */
+      const alreadyFinalized = Boolean(previous && typeof previous === 'object');
+      const appliedPenalty = alreadyFinalized ? 0 : snapshot.penaltyXP;
 
-      this.state.userProfile.xp = Math.max(0, this.state.userProfile.xp - snapshot.penaltyXP);
+      if (!alreadyFinalized) {
+        const statsToPenalize = new Set(snapshot.missedTasks.map(entry => entry.statId));
 
-      statsToPenalize.forEach(statId => {
-        const stat = this.state.userProfile.stats.find(item => item.id === statId);
-        if (stat) {
-          stat.value = Math.max(0, this.toNumber(stat.value, 1) - 1);
-        }
-      });
+        this.state.userProfile.xp = Math.max(0, this.state.userProfile.xp - snapshot.penaltyXP);
 
-      totalPenaltyXP += snapshot.penaltyXP;
-      missedMandatory.push(...snapshot.missedTaskTitles);
+        statsToPenalize.forEach(statId => {
+          const stat = this.state.userProfile.stats.find(item => item.id === statId);
+          if (stat) {
+            stat.value = Math.max(0, this.toNumber(stat.value, 1) - 1);
+          }
+        });
 
-      const previous = this.state.history[day] || {};
+        totalPenaltyXP += snapshot.penaltyXP;
+        missedMandatory.push(...snapshot.missedTaskTitles);
+      }
 
-      this.state.history[day] = {
-        date: day,
-        completedTasks: snapshot.completedTasks,
-        completedMandatory: snapshot.completedMandatory,
-        mandatoryTotal: snapshot.mandatoryTotal,
-        missedTasks: snapshot.missedTaskTitles.length,
-        missedMandatory: [...snapshot.missedTaskTitles],
-        penaltyXP: snapshot.penaltyXP,
-        xpEarned: snapshot.xpEarned,
-        randomEvents: Array.isArray(previous.randomEvents) ? previous.randomEvents : [],
-        recordedAt: this.now().toISOString(),
-        // Days after the first one have no stored progress and replay the same snapshot.
-        simulated: index > 0
-      };
+      if (!alreadyFinalized) {
+        this.state.history[day] = createDayEntry({
+          date: day,
+          snapshot,
+          randomEvents: previous && previous.randomEvents,
+          recordedAt: this.now().toISOString(),
+          // Days after the first one have no stored progress and replay the same snapshot.
+          simulated: index > 0
+        });
+      }
 
       days.push({
         date: day,
-        missedTasks: snapshot.missedTaskTitles.length,
-        penaltyXP: snapshot.penaltyXP
+        missedTasks: alreadyFinalized
+          ? this.toNumber(previous.missedTasks, 0)
+          : snapshot.missedTaskTitles.length,
+        penaltyXP: appliedPenalty,
+        alreadyRecorded: alreadyFinalized
       });
+    });
+
+    // Keep the history block bounded so localStorage cannot grow forever.
+    this.state.history = pruneHistory(this.state.history, {
+      keep: DEFAULT_HISTORY_RETENTION_DAYS,
+      endDay: today
     });
 
     this.resetDailyProgress();
@@ -816,20 +808,21 @@ export class StateManager {
     }
 
     const snapshot = this.collectDailySnapshot();
-    const previous = history[today] || {};
+    const rawPrevious = history[today];
+    const previous = getDay(history, today) || {};
+    const previousRecordedAt = rawPrevious && typeof rawPrevious.recordedAt === 'string'
+      ? rawPrevious.recordedAt
+      : null;
 
-    history[today] = {
+    history[today] = createDayEntry({
       date: today,
-      completedTasks: snapshot.completedTasks,
-      completedMandatory: snapshot.completedMandatory,
-      mandatoryTotal: snapshot.mandatoryTotal,
-      missedTasks: snapshot.missedTaskTitles.length,
-      missedMandatory: [...snapshot.missedTaskTitles],
-      penaltyXP: this.toNumber(previous.penaltyXP, 0),
-      xpEarned: snapshot.xpEarned,
-      randomEvents: Array.isArray(previous.randomEvents) ? previous.randomEvents : [],
-      recordedAt: this.now().toISOString()
-    };
+      snapshot,
+      randomEvents: previous.randomEvents,
+      penaltyXP: previous.penaltyXP,
+      // Keep the first recording time of the day (auto-save runs every 30 s).
+      recordedAt: previousRecordedAt || this.now().toISOString(),
+      simulated: previous.simulated === true
+    });
   }
 
   /**
@@ -918,6 +911,117 @@ export class StateManager {
     this.save();
     this.broadcast('stateRestored', { date: this.trackedDay });
     return true;
+  }
+
+  /**
+   * Serialize the history block (portable export)
+   * @returns {string} JSON document
+   */
+  exportHistory() {
+    return exportHistoryJSON(this.state.history, { exportedAt: this.now().toISOString() });
+  }
+
+  /**
+   * Import a history document produced by exportHistory()
+   * @param {string} json - JSON document
+   * @param {object} [options] - Options
+   * @param {boolean} [options.merge] - Merge with the existing history
+   * @returns {{ok: boolean, history: object, error: string|null}} Import result
+   */
+  importHistory(json, options = {}) {
+    const result = importHistoryJSON(json);
+    if (!result.ok) return result;
+
+    const merged = options.merge === true
+      ? { ...this.state.history, ...result.history }
+      : result.history;
+
+    const previousHistory = this.state.history;
+    const today = toDayKey(this.now());
+
+    this.state.history = pruneHistory(normalizeHistory(merged), { endDay: today });
+    // Recompute today's entry from the live profile so imports cannot rewrite it.
+    this.refreshTodayHistory();
+
+    if (!this.save()) {
+      this.state.history = previousHistory;
+      return {
+        ok: false,
+        history: previousHistory,
+        error: 'No se pudo guardar el historial (almacenamiento lleno)'
+      };
+    }
+
+    this.broadcast('stateHistoryImported', {
+      days: Object.keys(result.history).length,
+      merged: options.merge === true
+    });
+
+    return { ok: true, history: this.state.history, error: null };
+  }
+
+  /**
+   * Write a snapshot of the history block
+   * @returns {boolean} Success status
+   */
+  backupHistory() {
+    const saved = writeHistoryBackup(this.state.history, {
+      storage: this.storage,
+      exportedAt: this.now().toISOString()
+    });
+
+    if (saved) {
+      this.broadcast('stateHistoryBackup', {
+        timestamp: this.now().toISOString(),
+        days: Object.keys(this.state.history).length
+      });
+    }
+
+    return saved;
+  }
+
+  /**
+   * Restore the history snapshot written by backupHistory()
+   * @returns {{ok: boolean, history: object, error: string|null}} Restore result
+   */
+  restoreHistory() {
+    const result = readHistoryBackup({ storage: this.storage });
+    if (!result.ok) return result;
+
+    const previousHistory = this.state.history;
+    this.state.history = pruneHistory(result.history, { endDay: toDayKey(this.now()) });
+    this.refreshTodayHistory();
+
+    if (!this.save()) {
+      this.state.history = previousHistory;
+      return {
+        ok: false,
+        history: previousHistory,
+        error: 'No se pudo guardar el historial (almacenamiento lleno)'
+      };
+    }
+
+    this.broadcast('stateHistoryRestored', {
+      days: Object.keys(result.history).length
+    });
+
+    return result;
+  }
+
+  /**
+   * Aggregate the history block
+   * @returns {object} History totals
+   */
+  getHistorySummary() {
+    return summarize(this.state.history);
+  }
+
+  /**
+   * Current streak (consecutive days with at least one completed quest)
+   * @returns {number} Streak length in days
+   */
+  getStreak() {
+    return calculateStreak(this.state.history, toDayKey(this.now()));
   }
 
   /**

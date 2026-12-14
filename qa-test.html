@@ -217,13 +217,16 @@
       'css/radar.css',
       'js/app.js',
       'js/state.js',
+      'js/day-key.js',
+      'js/history-manager.js',
       'js/quests.js',
       'js/radar-chart.js',
       'js/audio-notify.js',
       'data/defaults.js',
       'data/metadata.js',
       'audio/system-sounds.js',
-      'assets/icons/launcher-icon.svg'
+      'assets/icons/launcher-icon.svg',
+      'assets/icons/badge-icon.svg'
     ];
 
     async function testFileStructure() {
@@ -247,6 +250,8 @@
     const JS_MODULES = [
       { path: './js/audio-notify.js', expectedExport: 'default' },
       { path: './js/state.js', expectedExport: 'default' },
+      { path: './js/day-key.js', expectedExport: 'toDayKey' },
+      { path: './js/history-manager.js', expectedExport: 'createDayEntry' },
       { path: './js/quests.js', expectedExport: 'default' },
       { path: './js/radar-chart.js', expectedExport: 'default' },
       { path: './data/metadata.js', expectedExport: 'default' },

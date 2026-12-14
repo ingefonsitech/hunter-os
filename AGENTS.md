@@ -46,6 +46,8 @@ hunter-os/
 ├── js/
 │   ├── app.js                           # App bootstrap, state management, routing
 │   ├── state.js                         # Reactive state, localStorage service
+│   ├── day-key.js                       # Local calendar day helpers ("YYYY-MM-DD")
+│   ├── history-manager.js               # Daily history, streaks, backup/restore
 │   ├── quests.js                        # Mandatory, side, and random event engine
 │   ├── radar-chart.js                   # Native HTML5 Canvas 2D spider chart engine
 │   └── audio-notify.js                  # Web Audio API synth + Browser Notifications

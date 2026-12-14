@@ -3,6 +3,8 @@
  */
 
 import { AudioSystem } from './audio-notify.js';
+import { calculateStreak as calculateHistoryStreak, createDayEntry } from './history-manager.js';
+import { toDayKey } from './day-key.js';
 
 /**
  * Quest configuration and category mapping
@@ -161,45 +163,14 @@ export function processCompletedQuest(quest, userProfile) {
 
 /**
  * Calculate daily streak
+ * Delegates to the history manager so rollover, dashboard and achievements
+ * share a single definition of a streak day (at least one completed quest).
  * @param {object} history - Daily progress history
+ * @param {string} [endDay] - Day the streak ends at (defaults to today)
  * @returns {number} Current streak days count
  */
-export function calculateStreak(history) {
-  const dates = Object.keys(history).sort().reverse();
-  if (dates.length === 0) return 0;
-
-  let streak = 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  let currentDate = new Date(today);
-  currentDate.setDate(currentDate.getDate() - 1);
-
-  for (const dateStr of dates) {
-    const date = new Date(dateStr);
-    date.setHours(0, 0, 0, 0);
-
-    const prevDate = new Date(currentDate);
-    prevDate.setDate(prevDate.getDate() - 1);
-
-    const areDaysApart = Math.abs(date.getTime() - currentDate.getTime()) === (24 * 60 * 60 * 1000);
-
-    // Check if we have at least mandatory progress
-    const hasProgress = history[dateStr].missedTasks < (Object.keys(QUEST_CONFIG.categoryMap).length - 2);
-
-    if (areDaysApart || prevDate.getTime() !== date.getTime()) {
-      if (hasProgress) {
-        streak++;
-      } else {
-        // Day without progress breaks streak
-        break;
-      }
-    }
-
-    currentDate = new Date(date);
-  }
-
-  return streak;
+export function calculateStreak(history, endDay = toDayKey()) {
+  return calculateHistoryStreak(history, endDay);
 }
 
 /**
@@ -210,7 +181,7 @@ export function calculateStreak(history) {
  */
 export function checkRandomEvents(userProfile, history) {
   const chance = calculateRandomEventChance(userProfile);
-  const currentDate = new Date().toISOString().split('T')[0];
+  const currentDate = toDayKey();
 
   // Prevent duplicate random events
   if (history[currentDate]?.randomEvents && history[currentDate].randomEvents.length > 0) {
@@ -220,19 +191,21 @@ export function checkRandomEvents(userProfile, history) {
   const event = generateRandomEvent(chance);
 
   if (event) {
-    const todayKey = new Date().toISOString().split('T')[0];
-    if (!history[todayKey]) {
-      history[todayKey] = {
-        date: todayKey,
-        missedTasks: 0,
-        randomEvents: []
-      };
-    }
+    const todayKey = currentDate;
+    const existing = history[todayKey] || {};
+    const randomEvents = Array.isArray(existing.randomEvents) ? [...existing.randomEvents] : [];
 
-    history[todayKey].randomEvents.push({
+    randomEvents.push({
       uuid: `${todayKey}-${event.type}-${Date.now()}`,
       ...event,
       isCompleted: false
+    });
+
+    // Keep the day entry on the canonical history schema.
+    history[todayKey] = createDayEntry({
+      ...existing,
+      date: todayKey,
+      randomEvents
     });
 
     // Notify with sound

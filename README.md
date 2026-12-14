@@ -113,12 +113,14 @@ hunter-os/
 ├── js/
 │   ├── app.js                           # App bootstrap & routing
 │   ├── state.js                         # Reactive state manager
+│   ├── day-key.js                       # Local calendar day helpers
+│   ├── history-manager.js               # Daily history, streaks, backup/restore
 │   ├── quests.js                        # Quest classification & generation
 │   ├── radar-chart.js                   # Canvas 2D radar chart engine
 │   └── audio-notify.js                  # Web Audio API synthesizer
 ├── data/
-│   ├── defaults.js                      # Prototype tasks (MVP)
-│   └── metadata.js                      # Level formulas, XP curves
+│   ├── defaults.js                      # Default state seeds (MVP tasks)
+│   └── metadata.js                      # Level formulas, XP curves, prototype tasks
 ├── audio/
 │   └── system-sounds.js                # Synthesized sounds
 ├── assets/

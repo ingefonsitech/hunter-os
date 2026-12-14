@@ -301,24 +301,24 @@ export const DEFAULT_SUB_STAT_TASKS = {
       required: true,
       completed: false,
       completedAt: null,
-      metadata: { statId: 'STR', category: 'physicalFitness' }
+      metadata: { statId: 'STR', category: 'pushups' }
     },
     {
       id: 'STR-dips-1',
-      title: 'Sentadillas', // Placeholder
+      title: 'Sentadillas',
       description: 'Completa 5 sentadillas',
       type: 'side',
       xp: 5,
       required: false,
       completed: false,
       completedAt: null,
-      metadata: { statId: 'STR', category: 'strength' }
+      metadata: { statId: 'STR', category: 'physicalFitness' }
     }
   ],
   'VIT': [
     {
       id: 'VIT-hydration-1',
-      title: '1 Ltr de Agua', // Placeholder
+      title: '1 Ltr de Agua',
       description: 'Bebe primero 1 litro de agua',
       type: 'mandatory',
       xp: 2,

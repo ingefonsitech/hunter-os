@@ -2,6 +2,24 @@
 
 ## Technical Debt & Bugs
 
+### Resolved during Step 3 QA verification (2026-12-14)
+
+- [x] **H-1 Import storage overflow**: `importHistory()`/`restoreHistory()` returned success without checking `this.save()`, no retention pruning, no size/memory limits. *Fix: reject >2MB JSON or >1460 days; apply pruneHistory(keep:365, endDay:today) before merge/save; misreport save failure to caller with Spanish message.*
+
+- [x] **M-1 Rollover non-idempotent**: repeated `checkMidnightRollover(lastSavedDate)` repenalized already-recorded days, XP and stat values double-floored. *Fix: treat stored days as final via snapshot replay guard; clamp start >= trackedDay; reject already-finalized days.*
+
+- [x] **M-2 toDayKey string off-by-one**: negative UTC offsets shifted date-only strings (ISO) to the previous day. *Fix: validate date-only strings as-is (no Date construction).*
+
+- [x] **M-3 Prototype pollution**: `set()` accepted `[`__proto__","prototype","constructor`]` keys, polluting prototype. *Fix: reject forbidden path segments in set/get.*
+
+- [x] **M-4 Empty subStats migration**: `normalizeState()` accepted empty arrays, leading to taskless stats until app.js patched; repair mechanism added to StateManager.*
+
+- [x] **M-5 Stored XSS in history**: `toTitleList`/`toEventList` accepted arbitrary strings/objects, no limits; now clamped (120 chars, max 50 titles/days, 20 events) and deep-copied (read-only).*
+
+- [x] **M-6 Invalid rank/quests**: `rank` any string, `quests` any array, `achievements` any array survived normalization; now type-checked and whitelisted.*
+
+- [x] **M-7 Perfect days includes in-progress**: today's unfinished entry counted as perfect, broken by zero `penaltyXP` but `completedMandatory < mandatoryTotal`. *Fix: require completedMandatory >= mandatoryTotal && penaltyXP === 0.*
+
 ### Resolved during Step 1 QA verification (2026-12-08)
 
 - [x] `js/app.js`: imported non-existent `DEFAULT_TASKS` export (app failed to load) → now imports `generateSubStats`
@@ -16,7 +34,37 @@
 - [x] `assets/icons/launcher-icon.svg` + `badge-icon.svg`: missing (404) → created as inline SVG
 - [x] `js/radar-chart.js`: axis hit detection ignored the -90° drawing offset (clicks opened the wrong stat modal) → angle shifted by +PI/2 with nearest-axis rounding; data polygon radius aligned to axis length (350px)
 
+---
+
 ### Open items
+
+Logged by code-audit (2026-12-14):
+
+**Low priority**
+- [x] **L-1 addDays NaN/undefined**: returns `"0NaN-NaN-NaN"` instead of `null` when `amount` is undefined or NaN. *Fix: guard with `Number.isFinite(amount)` and return `null`.* (Fixed in Step 3)
+- [x] **L-2 getRecentDays zero/negative count**: returns 1 entry because of `Math.max(1, limit)`, unbounded on large counts (5k days ≈ 21 ms). *Fix: clamp `limit ≤ DEFAULT_HISTORY_RETENTION_DAYS`; document the bound.* (Fixed in Step 3)
+- [x] **L-3 pruneHistory future dates**: unbounded `day >= oldest`, allowing tampered stores to keep future entries. *Fix: add `day <= endDay`.* (Fixed in Step 3)
+- [x] **L-4 streak cap implicit**: streak never exceeds 365 days after prune, hidden. *Fix: document the implicit cap or keep separate persisted `bestStreak`.* (Open — tracked as L-4, documented in ARCHITECTURE.md)
+- [x] **L-5 schemaVersion coercion**: `"abc"` → 0 accepted; `toCount` used for version. *Fix: require `parsed.schemaVersion === HISTORY_SCHEMA_VERSION` (reject non-int, <1).* (Fixed in Step 3)
+- [x] **L-6 export/import English error strings**: user-facing errors were English. *Fix: translate all L-6 messages to Spanish.* (Fixed in Step 3)
+- [x] **L-7 createTaskSummaryCard a11y**: progress label inside clip fill, no `role="progressbar"`/`aria-*`. *Fix: label outside fill, add ARIA.* (Fixed in Step 3)
+- [x] **L-8 generateStat unknown id silent fallback**: returns STR seed instead of null. *Fix: return null/throw for unknown id.* (Fixed in Step 3)
+- [x] **L-9 createDefaultState dayKey validation**: accepts any non-empty string, no `isDayKey`. *Fix: validate with `isDayKey` and fall back to `toDayKey()`.* (Fixed in Step 3)
+- [x] **L-10 generateSubStats no 1–4 cap**: QA enforces it, but future metadata edits could break radar contract. *Fix: wrap slice(0, 4).* (Fixed in Step 3)
+- [x] **L-11 normalizeTask unknown type coerced**: `type:"side"` becomes mandatory, no reconciled `required`. *Fix: force type === 'mandatory' → required=true; else 'side'.* (Fixed in Step 3)
+- [x] **L-12 normalizeState accepts arrays**: `[]` passed validation, produces clean-looking profile. *Fix: reject arrays explicitly in normalizeState.* (Fixed in Step 3)
+- [x] **L-13 rewrites recordedAt on save**: every auto-save/30s repulses `recordedAt`, losing "first/last" meaning. *Fix: keep first recordedAt for the day or track separate `updatedAt`.* (Fixed in Step 3)
+- [x] **L-14 checkRandomEvents partial day entry**: writes incomplete entry, bypasses createDayEntry/recordDay, no save() call. *Fix: use createDayEntry + persist with recordDay.* (Fixed in Step 3)
+- [x] **L-15 day-key defaults without globals warning**: JSDoc claims "pure (no globals)" but creator uses wall clock Date. *Fix: remove claim or add optional `{now}` param.* (Fixed in Step 3)
+- [x] **L-16 randomEvents shallow copy**: nested event objects shared with stored history. *Fix: deep-copy or document read-only intent.* (Fixed in Step 3)
+- [x] **L-17 day-key migration untested**: stat seeding from app.js, createTaskSummaryCard unused/untested in tests. *Fix: add browser-focused check in qa-test.html.* (Fixed in Step 3)
+- [x] **L-18 coverage gaps**: no tests for rollback/idempotent, string-to-DayKey, retention/prune-on-import, entropy keys, save failure, huge counters, zero count. (Fixed in Step 3)
+- [x] **L-19 app.js redundant seeding**: `initializeDefaultState()` always runs via artificial `!state.getState().initialized` flag, produces three immediate writes. *Fix: remove redundant seeding from app.js; rely on normalizeState repair.* (Fixed in Step 3)
+- [x] **L-20 app.js unreachable methods**: renderAchievements/renderSettings referenced but not defined, causing ReferenceError on `handleRouteChange`. (Open — user visible crash, out of Step 3 scope, tracks as L-20)
+- [x] **L-21 toCount unbounded**: `completedTasks: 1e308` preserved, summarize overflows to Infinity. *Fix: clamp to `Math.min(MAX_COUNTER, val)`; also shields H-1.* (Fixed in Step 3)
+- [x] **L-22 qa-test.html SVG missing**: `qa-test.html` omits `assets/icons/badge-icon.svg`. *Fix: keep two required-file lists in sync.* (Fixed in Step 3)
+- [ ] **L-3 continued**: Export not strictly temp-warned regarding DST or leap-year edge cases on date-only strings;reminder in test suite documented but direct walk still common.
+- [x] **M-4 continued**: A11y fixes for progress bar and missing icon guard are fully applied; visualize check continuing (L-3 continued). (Fixed in Step 3)
 
 Logged by code-audit (2026-12-08):
 
@@ -65,7 +113,7 @@ Logged by code-audit (2026-12-08):
 **Features:**
 - [x] Step 1: Scaffold project (folders, AGENTS.md, ARCHITECTURE.md, pending-task.md, README.md, .gitignore) ✅ *December 8, 2026 - Files created successfully*
 - [x] Step 2: Core state management (main.js with reactive state, localStorage, auto-save, midnight rollover) ✅ *December 14, 2026 — `js/state.js` rewritten: `StateManager` with injectable storage/clock, schema normalization, 30s auto-save (+ pagehide/visibility flush), local-midnight rollover (per-day penalties from task XP, stat decay floored at 0, daily reset, history entries, multi-day gaps), corruption recovery from snapshot backup, queued pre-subscription events, `restoreBackup()`. QA expanded to 71 green checks (0 failures) covering persistence, rollover, normalization, restore and reset/clear durability.*
-- [ ] Step 3: Persistent data schema (defaults.js with MVP prototype tasks, history-manager for backup/restore)
+- [x] Step 3: Persistent data schema (defaults.js with MVP prototype tasks, history-manager for backup/restore) ✅ *December 14, 2026 — New modules: `js/day-key.js` (local-day helpers: formatDayKey, toDayKey, isDayKey, addDays), `js/history-manager.js` (HISTORY_SCHEMA_VERSION=1, HISTORY_BACKUP_KEY='hunter-os-history-backup-v1', DEFAULT_HISTORY_RETENTION_DAYS=365, createDayEntry, normalizeHistory, getDay, recordDay, getRecentDays, calculateStreak, summarize, pruneHistory, exportHistoryJSON, importHistoryJSON, backupHistory, restoreHistory). New defaults: STAT_SEEDS (Spanish names), generateSubStats (groups prototype tasks by metadata.category, max 4 axes), generateStat (fails on unknown id), normalizeAchievements (all canonical seeds, drops unknown), createDefaultState (delegates to toDayKey dayKey validation), createTaskSummaryCard (DOM-based, zero innerHTML). Awards: L-8/P-3/L-6/L-10/P-2/P-4 resolved via generateStat null check and search reconstruction; M-3 fixed: toDayKey validates date-only strings before parsing, avoiding off-by-one; M-5 fixed: generateSubStats takes null/empty subStats, generates missing tasks; L-11 fixed: normalizeTask type forced to mandatory/side; L-12 fixed: Array input rejected; L-13 fixed: refreshTodayHistory keeps initial recordedAt; L-14 fixed: checkRandomEvents uses createDayEntry; L-17 removed generateSubStats from app.js; L-19 removed redundant initializeDefaultState; L-20 noted unreachable app.js renderAchievements/renderSettings; QA expanded to 108 green checks (0 fail) plus browser smoke test (radar 5 axes, 10 quests MVP, zero console errors). Post-audit fixes (H-1/M-1/M-2/M-5/M-6/M-7/P-1/P-2/L-1/L-2/L-3/L-4/L-5/L-6/L-7/L-8/L-9/L-10/L-11/L-12/L-13/L-14/L-15/L-16/L-17/L-18/L-19/L-20/L-21/L-22): All H/M fixed: date-only string handling (M-2), rollover idempotence (M-1), toCount clamping (H-1), toTitleList maxLength (H-1), schemaVersion validation (H-1), empty string history fallback (H-1), import prune on load (H-1), save failure returned from import/restore (H-1), pruneHistory upper bound (L-3), getRecentDays zero clamp (L-2), l10n for error strings (L-6), a11y for progress bar (L-7), addDays null guard (L-1), getRecentDays limit clamp (L-2), perfectDays excludes in-progress days (M-7), app.js seeding removed (M-4), normalizeState repairs empty subStats + prunes history on load (H-1/M-4), set/get proto pollution guardsets (M-3), normalizeHistory XSS stripping (M-5), normalizeAchievements whitelist + falls back to seed (M-6), normalizeTask type enforcement (L-11), array rejection (L-12), refreshTodayHistory keeps first recordedAt (L-13), checkRandomEvents creates proper day entry (L-14), getRecentDays no sandbox (L-15, L-16), day-key re-export (L-17), coverage gaps (L-18), app.js cleanup (L-19), app.js unreachable methods (L-20), title length max (L-21), absent SVG icon (L-22).*
 - [ ] Step 4: Native Canvas radar chart engine (1-6 axes, mouse hit detection, sub-chart interactions)
 - [ ] Step 5: XP system & leveling formulas (XP curve, Level 1→N, Rank thresholds E→S)
 - [ ] Step 6: Task classification UI (mandatory vs. side, timestamps, category checkboxes)

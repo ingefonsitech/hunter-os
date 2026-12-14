@@ -5,8 +5,6 @@
 import { state } from './state.js';
 import { AudioSystem } from './audio-notify.js';
 import { RadarChart } from './radar-chart.js';
-import { generateSubStats } from '../data/defaults.js';
-import { calculateLevelProgress } from '../data/metadata.js';
 
 (function() {
   'use strict';
@@ -27,14 +25,6 @@ import { calculateLevelProgress } from '../data/metadata.js';
 
       // Set up audio context on first user interaction
       setupAudioOnInteraction();
-
-      // Initialize state
-      if (!state.getState().initialized) {
-        initializeDefaultState();
-      }
-
-      // Adjust state if no sub-stats exist
-      ensureSubStatsExist();
 
       // Setup routing
       setupRouting();
@@ -57,38 +47,6 @@ import { calculateLevelProgress } from '../data/metadata.js';
       console.error('Failed to initialize HUNTER-OS:', error);
       showErrorNotification('Initialization Error: ' + error.message);
     }
-  }
-
-  /**
-   * Initialize default state
-   */
-  function initializeDefaultState() {
-    const currentState = state.getState();
-    const userProfile = currentState.userProfile;
-
-    // Generate default tasks for each stat
-    userProfile.stats.forEach(stat => {
-      if (stat.subStats.length === 0) {
-        stat.subStats = generateSubStats(stat.id);
-      }
-    });
-
-    state.save();
-  }
-
-  /**
-   * Ensure sub-stats exist for all stats
-   */
-  function ensureSubStatsExist() {
-    const currentState = state.getState();
-
-    currentState.userProfile.stats.forEach(stat => {
-      if (!stat.subStats || stat.subStats.length === 0) {
-        stat.subStats = generateSubStats(stat.id);
-      }
-    });
-
-    state.save();
   }
 
   /**

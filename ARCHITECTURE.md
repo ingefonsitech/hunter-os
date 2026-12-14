@@ -73,6 +73,22 @@ try {
 **Storage keys**:
 - `hunter-os`: primary state
 - `hunter-os-backup-v1`: snapshot backup
+- `hunter-os-history-backup-v1`: history-only snapshot (`StateManager.backupHistory()`)
+
+**History manager (js/history-manager.js)** - owns the `history[YYYY-MM-DD]` block:
+- `createDayEntry()` builds the schema (`completedTasks`, `completedMandatory`, `mandatoryTotal`, `missedTasks`, `missedMandatory`, `penaltyXP`, `xpEarned`, `randomEvents`, `recordedAt`, `simulated`)
+- `normalizeHistory()` validates day keys (local calendar) and drops garbage entries on load and import
+- `getDay()` / `getRecentDays()` / `summarize()` / `calculateStreak()` are read-only queries (streak = consecutive days with at least one completed quest; an unfinished current day does not break it)
+- `pruneHistory()` keeps the history bounded (365-day retention applied at rollover)
+- `exportHistoryJSON()` / `importHistoryJSON()` / `backupHistory()` / `restoreHistory()` provide a validated, versioned (`schemaVersion: 1`) backup/restore path
+
+**Day keys (js/day-key.js)** - `toDayKey()`, `isDayKey()`, `addDays()` and `formatDayKey()` are shared by state, history and defaults. Day keys use local calendar components; timestamps (`completedAt`, `recordedAt`) stay UTC. `js/state.js` re-exports them for backwards compatibility.
+
+**Default data (data/defaults.js)**:
+- `STAT_SEEDS` holds the five canonical stats (id, Spanish name, category, icon)
+- `generateSubStats(statId)` groups the prototype tasks from `data/metadata.js` by `metadata.category`, producing 1–4 sub-stats per stat (radar sub-chart axes) with cloned task objects
+- `createDefaultState({ dayKey })` returns a fresh profile (stats, sub-stats, tasks, locked achievements); `StateManager.getDefaultState()` delegates to it
+- `js/quests.js` delegates `calculateStreak()` to the history manager so a single streak definition is shared
 
 **Corruption recovery**:
 1. Primary JSON invalid → try `hunter-os-backup-v1`
@@ -102,6 +118,7 @@ Only one "yesterday" snapshot exists in memory; when several days were skipped i
 - Duplicate sub-stat/task ids are suffixed (`-2`, `-3`…) so `data-quest-id` and radar axes stay unique
 - `stat.value` / `subStat.value` are clamped to 0–100; XP is floored at 0
 - `completedAt` is forced to `null` whenever `completed !== true`
+- `history` is rebuilt through `normalizeHistory()` so invalid day keys/entries never reach the UI
 
 **Restore semantics** (`restoreBackup()`): the snapshot is an explicit undo point, so its progress is adopted **without** replaying the days elapsed since it was written; the tracked day is pinned to today. `reset()` rewrites the snapshot and `clear()` immediately persists a fresh profile (durable).
 
@@ -384,12 +401,14 @@ function calculateNewXP(currentXP, levelGain, rankMultiplier) {
 | **css/styles.css** | Global styles, dark theme, neon glow | Color variables, typography, global reset |
 | **css/radar.css** | Radar chart styles, heatmaps | Modal container, chart overlay, sub-chart layout |
 | **js/app.js** | App entry point, routing, init | `initApp()`, `handleRouting()`, `renderDashboard()` |
-| **js/state.js** | Reactive state management | `StateManager`, `load()`, `save()`, `setAutoSave()`, `restoreBackup()`, localStorage wrapper, midnight rollover |
+| **js/state.js** | Reactive state management | `StateManager`, `load()`, `save()`, `setAutoSave()`, `restoreBackup()`, `exportHistory()`, `importHistory()`, `backupHistory()`, `restoreHistory()`, localStorage wrapper, midnight rollover |
+| **js/day-key.js** | Local calendar day helpers | `toDayKey()`, `isDayKey()`, `addDays()`, `formatDayKey()` |
+| **js/history-manager.js** | Daily history block | `createDayEntry()`, `normalizeHistory()`, `calculateStreak()`, `summarize()`, `exportHistoryJSON()`, `importHistoryJSON()`, `backupHistory()`, `restoreHistory()` |
 | **js/quests.js** | Quest generation, classification | `generateMandatoryQuests()`, `generateSideQuests()`, `checkRandomEvents()` |
 | **js/radar-chart.js** | Radar visualizer | `drawRadarChart(canvasId)`, `handleInteraction()`, `renderSubChart()` |
 | **js/audio-notify.js** | Audio synth + notifications | `playNotificationSound()`, `requestNotificationPermission()`, `sendDailyReminder()` |
-| **data/defaults.js** | Prototype tasks for MVP | `getMVPDefaultTasks()` |
-| **data/metadata.js** | Level/Rank formulas | `LEVEL_THRESHOLDS`, `RANK_THRESHOLDS`, `RANK_XP_MULTIPLIERS` |
+| **data/defaults.js** | Default state seeds for the MVP | `STAT_SEEDS`, `generateSubStats()`, `createDefaultState()`, `getMVPDefaultState()` |
+| **data/metadata.js** | Level/Rank formulas, prototype tasks | `LEVEL_THRESHOLDS`, `RANK_THRESHOLDS`, `RANK_XP_MULTIPLIERS`, `DEFAULT_SUB_STAT_TASKS` |
 | **audio/system-sounds.js** | Synthesized sound presets | `sfx.achievementUnlock`, `sfx.questComplete`, `sfx.badgeEarned` |
 
 ## Build & Deployment

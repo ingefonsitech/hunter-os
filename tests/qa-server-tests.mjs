@@ -91,6 +91,8 @@ const REQUIRED_FILES = [
   'css/radar.css',
   'js/app.js',
   'js/state.js',
+  'js/day-key.js',
+  'js/history-manager.js',
   'js/quests.js',
   'js/radar-chart.js',
   'js/audio-notify.js',
@@ -120,6 +122,8 @@ async function testHttpAvailability() {
 const JS_MODULES = [
   { file: 'data/metadata.js', browserOnly: false },
   { file: 'data/defaults.js', browserOnly: false },
+  { file: 'js/day-key.js', browserOnly: false },
+  { file: 'js/history-manager.js', browserOnly: false },
   { file: 'js/audio-notify.js', browserOnly: false },
   { file: 'js/quests.js', browserOnly: false },
   { file: 'js/radar-chart.js', browserOnly: false },
@@ -202,17 +206,23 @@ async function testDataIntegrity() {
   try {
     const defaults = await import(pathToFileURL(path.join(ROOT, 'data/defaults.js')).href);
 
-    // generateSubStats must return a sub-stat with tasks for each stat
+    // generateSubStats must return 1–4 sub-stats, each with tasks, for every stat
     const statIds = ['STR', 'VIT', 'INT', 'DIS', 'CHA'];
-    const generated = statIds.map(id => {
+    const perStat = statIds.map(id => {
       const subs = defaults.generateSubStats(id);
-      return subs.length > 0 && subs[0].tasks.length > 0;
+      return {
+        id,
+        count: subs.length,
+        tasks: subs.reduce((total, sub) => total + sub.tasks.length, 0)
+      };
     });
-    generated.every(Boolean)
-      ? record('pass', '[DATA] generateSubStats()', 'produces tasks for all 5 stats')
-      : record('fail', '[DATA] generateSubStats()', 'empty tasks for some stat', JSON.stringify(generated));
+    const subChartRangeOk = perStat.every(entry => entry.count >= 1 && entry.count <= 4 && entry.tasks > 0);
 
-    // MVP default state shape
+    subChartRangeOk
+      ? record('pass', '[DATA] generateSubStats()', perStat.map(entry => `${entry.id}:${entry.count}`).join(' '))
+      : record('fail', '[DATA] generateSubStats()', 'sub-stat count outside 1–4 or empty', JSON.stringify(perStat));
+
+    // MVP default state shape + schema from AGENTS.md
     const mvp = defaults.getMVPDefaultState();
     const shapeOk =
       mvp.userProfile &&
@@ -223,15 +233,276 @@ async function testDataIntegrity() {
     shapeOk
       ? record('pass', '[DATA] getMVPDefaultState()', '5 stats + date + achievements present')
       : record('fail', '[DATA] getMVPDefaultState()', 'invalid shape');
+
+    const localToday = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+    mvp.lastSavedDate === localToday
+      ? record('pass', '[DATA] default day key is local', localToday)
+      : record('fail', '[DATA] default day key is local', `expected ${localToday}, got ${mvp.lastSavedDate}`);
+
+    const subStats = mvp.userProfile.stats.flatMap(stat => stat.subStats);
+    const tasks = subStats.flatMap(sub => sub.tasks);
+    const subIds = subStats.map(sub => sub.id);
+    const taskIds = tasks.map(task => task.id);
+    const idsUnique = new Set(subIds).size === subIds.length && new Set(taskIds).size === taskIds.length;
+
+    idsUnique
+      ? record('pass', '[DATA] default ids unique', `${subIds.length} sub-stats / ${taskIds.length} tasks`)
+      : record('fail', '[DATA] default ids unique', JSON.stringify({ subIds, taskIds }));
+
+    const statSchemaOk = mvp.userProfile.stats.every(stat =>
+      typeof stat.id === 'string' && typeof stat.name === 'string' &&
+      typeof stat.category === 'string' && typeof stat.value === 'number' &&
+      Array.isArray(stat.subStats)
+    );
+    statSchemaOk
+      ? record('pass', '[DATA] stat schema', 'id/name/category/value/subStats present')
+      : record('fail', '[DATA] stat schema', 'stat object incomplete');
+
+    const metadataModule = await import(pathToFileURL(path.join(ROOT, 'data/metadata.js')).href);
+    const invalidTasks = tasks.filter(task => !metadataModule.validateTask(task));
+    invalidTasks.length === 0
+      ? record('pass', '[DATA] default tasks valid', `${tasks.length} tasks pass validateTask()`)
+      : record('fail', '[DATA] default tasks valid', JSON.stringify(invalidTasks.map(task => task.id)));
+
+    const lockedAchievements = mvp.achievements.every(achievement =>
+      achievement.unlocked === false &&
+      achievement.unlockedAt === null &&
+      typeof achievement.rarity === 'string' &&
+      ['common', 'rare', 'epic', 'legendary'].includes(achievement.rarity)
+    );
+    lockedAchievements && mvp.achievements.length === metadataModule.ACHIEVEMENTS.length
+      ? record('pass', '[DATA] achievements seeded', `${mvp.achievements.length} locked achievements`)
+      : record('fail', '[DATA] achievements seeded', JSON.stringify(mvp.achievements));
+
+    // Every generated state must own its objects (no shared task references)
+    const first = defaults.createDefaultState({ dayKey: '2026-12-10' });
+    const second = defaults.createDefaultState({ dayKey: '2026-12-10' });
+    first.userProfile.stats[0].subStats[0].tasks[0].completed = true;
+    const isolated = second.userProfile.stats[0].subStats[0].tasks[0].completed === false;
+    isolated
+      ? record('pass', '[DATA] default state isolation', 'mutations do not leak between states')
+      : record('fail', '[DATA] default state isolation', 'shared task references');
+
+    // Quest helpers work from the profile instead of an undeclared global
+    const counts = defaults.countTotalQuests(mvp.userProfile.stats);
+    const xpProgress = defaults.calculateDailyXPProgress(mvp.userProfile.stats);
+    counts.mandatory > 0 && counts.side > 0 && counts.progress === 0 &&
+      xpProgress.totalXP === 0 && xpProgress.potentialXP > 0
+      ? record('pass', '[DATA] quest helpers', `${counts.mandatory} mandatory / ${counts.side} side`)
+      : record('fail', '[DATA] quest helpers', JSON.stringify({ counts, xpProgress }));
+
+    const highestMilestone = defaults.getStreakMilestone(30);
+    highestMilestone && highestMilestone.key === 'month' && defaults.getStreakMilestone(0) === null
+      ? record('pass', '[DATA] getStreakMilestone()', '30 days → month, 0 → null')
+      : record('fail', '[DATA] getStreakMilestone()', JSON.stringify(highestMilestone));
   } catch (error) {
     record('fail', '[DATA] defaults.js', 'could not import', error.message);
   }
 }
 
-// ===== 4. Static security scans =====
+// ===== 4. History manager (pure module) =====
+async function testHistoryManager() {
+  let historyModule;
+  let dayKeyModule;
+
+  try {
+    historyModule = await import(pathToFileURL(path.join(ROOT, 'js/history-manager.js')).href);
+    dayKeyModule = await import(pathToFileURL(path.join(ROOT, 'js/day-key.js')).href);
+  } catch (error) {
+    record('fail', '[HISTORY] module', 'could not import', error.message);
+    return;
+  }
+
+  // --- H1: day key helpers ---
+  try {
+    const validDates = ['2026-12-10', '2024-02-29'];
+    const invalidDates = ['2026-02-29', '2026-02-30', '2026-13-01', '10-12-2026', null];
+    const datesOk = validDates.every(dayKeyModule.isDayKey) && !invalidDates.some(dayKeyModule.isDayKey);
+    const shiftOk = dayKeyModule.addDays('2026-12-31', 1) === '2027-01-01' &&
+      dayKeyModule.addDays('2026-03-01', -1) === '2026-02-28';
+
+    datesOk && shiftOk
+      ? record('pass', '[HISTORY] day keys', 'validation + calendar shift OK')
+      : record('fail', '[HISTORY] day keys', JSON.stringify({ datesOk, shiftOk }));
+
+    const lateNight = localDate(2026, 12, 10, 23, 45);
+    dayKeyModule.toDayKey(lateNight) === '2026-12-10'
+      ? record('pass', '[HISTORY] local day key', '23:45 stays on the same local day')
+      : record('fail', '[HISTORY] local day key', dayKeyModule.toDayKey(lateNight));
+  } catch (error) {
+    record('fail', '[HISTORY] day keys', 'unexpected error', error.message);
+  }
+
+  // --- H2: entry creation from a daily snapshot ---
+  try {
+    const entry = historyModule.createDayEntry({
+      date: '2026-12-10',
+      snapshot: {
+        completedTasks: 3,
+        completedMandatory: 2,
+        mandatoryTotal: 5,
+        missedTaskTitles: ['Fuerza: flexiones', 'Vitalidad: agua'],
+        penaltyXP: 7,
+        xpEarned: 12
+      },
+      recordedAt: '2026-12-10T22:00:00.000Z'
+    });
+
+    const schemaOk =
+      entry.date === '2026-12-10' &&
+      entry.completedTasks === 3 &&
+      entry.completedMandatory === 2 &&
+      entry.mandatoryTotal === 5 &&
+      entry.missedTasks === 2 &&
+      entry.penaltyXP === 7 &&
+      entry.xpEarned === 12 &&
+      entry.recordedAt === '2026-12-10T22:00:00.000Z' &&
+      entry.simulated === false &&
+      Array.isArray(entry.randomEvents) &&
+      Array.isArray(entry.missedMandatory);
+
+    schemaOk
+      ? record('pass', '[HISTORY] createDayEntry()', 'full schema filled from snapshot')
+      : record('fail', '[HISTORY] createDayEntry()', JSON.stringify(entry));
+  } catch (error) {
+    record('fail', '[HISTORY] createDayEntry()', 'unexpected error', error.message);
+  }
+
+  // --- H3: normalization drops garbage and coerces values ---
+  try {
+    const normalized = historyModule.normalizeHistory({
+      '2026-12-10': {
+        completedTasks: '4',
+        completedMandatory: -2,
+        penaltyXP: -3,
+        missedMandatory: ['Fuerza: x', 5, 'Vitalidad: y'],
+        randomEvents: [null, { id: 'event-1', type: 'emergency' }]
+      },
+      'garbage-key': { completedTasks: 9 },
+      '2026-02-30': { completedTasks: 9 },
+      '2026-12-11': null,
+      '2026-12-12': ['not-an-entry']
+    });
+
+    const days = Object.keys(normalized);
+    const entry = normalized['2026-12-10'] || {};
+
+    days.length === 1 && days[0] === '2026-12-10'
+      ? record('pass', '[HISTORY] normalizeHistory() drops invalid days', days.join(', '))
+      : record('fail', '[HISTORY] normalizeHistory() drops invalid days', JSON.stringify(days));
+
+    entry.completedTasks === 4 && entry.completedMandatory === 0 && entry.penaltyXP === 0 &&
+      entry.missedMandatory.length === 2 && entry.randomEvents.length === 1
+      ? record('pass', '[HISTORY] normalizeHistory() cleans entries', 'counts floored, titles filtered, events kept')
+      : record('fail', '[HISTORY] normalizeHistory() cleans entries', JSON.stringify(entry));
+  } catch (error) {
+    record('fail', '[HISTORY] normalizeHistory()', 'unexpected error', error.message);
+  }
+
+  // --- H4: streak, recent days, summary and retention ---
+  try {
+    const base = {
+      '2026-12-08': { completedTasks: 1, completedMandatory: 0, mandatoryTotal: 2, missedTasks: 2, penaltyXP: 5, xpEarned: 4 },
+      '2026-12-09': { completedTasks: 2, completedMandatory: 2, mandatoryTotal: 2, missedTasks: 0, penaltyXP: 0, xpEarned: 9 },
+      '2026-12-10': { completedTasks: 1, completedMandatory: 1, mandatoryTotal: 2, missedTasks: 1, penaltyXP: 0, xpEarned: 5 }
+    };
+
+    const pendingToday = historyModule.calculateStreak(base, '2026-12-11');
+    const withToday = historyModule.calculateStreak(
+      { ...base, '2026-12-11': { completedTasks: 1, mandatoryTotal: 2 } },
+      '2026-12-11'
+    );
+    const broken = historyModule.calculateStreak(
+      { '2026-12-08': base['2026-12-08'], '2026-12-10': base['2026-12-10'] },
+      '2026-12-10'
+    );
+
+    pendingToday === 3 && withToday === 4 && broken === 1
+      ? record('pass', '[HISTORY] calculateStreak()', 'pending today=3, completed=4, gap breaks')
+      : record('fail', '[HISTORY] calculateStreak()', JSON.stringify({ pendingToday, withToday, broken }));
+
+    const recent = historyModule.getRecentDays(base, 5, '2026-12-11').map(entry => entry.date);
+    recent.join(',') === '2026-12-10,2026-12-09,2026-12-08'
+      ? record('pass', '[HISTORY] getRecentDays()', 'newest first, missing day skipped')
+      : record('fail', '[HISTORY] getRecentDays()', JSON.stringify(recent));
+
+    const summary = historyModule.summarize(base);
+    summary.days === 3 && summary.completedTasks === 4 && summary.penaltyXP === 5 &&
+      summary.xpEarned === 18 && summary.perfectDays === 1
+      ? record('pass', '[HISTORY] summarize()', '3 days, 18 XP earned, 5 XP lost, 1 perfect day')
+      : record('fail', '[HISTORY] summarize()', JSON.stringify(summary));
+
+    const pruned = historyModule.pruneHistory(base, { keep: 2, endDay: '2026-12-11' });
+    const prunedDays = Object.keys(pruned).sort();
+    prunedDays.join(',') === '2026-12-10'
+      ? record('pass', '[HISTORY] pruneHistory()', 'retention keeps the newest window')
+      : record('fail', '[HISTORY] pruneHistory()', JSON.stringify(prunedDays));
+  } catch (error) {
+    record('fail', '[HISTORY] queries', 'unexpected error', error.message);
+  }
+
+  // --- H5: export / import round-trip and validation ---
+  try {
+    const source = {
+      '2026-12-09': { completedTasks: 2, mandatoryTotal: 2, xpEarned: 9 },
+      '2026-12-10': { completedTasks: 1, mandatoryTotal: 2, penaltyXP: 4 }
+    };
+    const json = historyModule.exportHistoryJSON(source, { exportedAt: '2026-12-10T20:00:00.000Z' });
+    const roundTrip = historyModule.importHistoryJSON(json);
+    const document = JSON.parse(json);
+
+    roundTrip.ok && Object.keys(roundTrip.history).length === 2
+      ? record('pass', '[HISTORY] export/import round-trip', '2 days preserved')
+      : record('fail', '[HISTORY] export/import round-trip', JSON.stringify(roundTrip));
+
+    document.app === 'hunter-os' && document.block === 'history' && document.schemaVersion === 1
+      ? record('pass', '[HISTORY] export document header', 'app/block/schemaVersion present')
+      : record('fail', '[HISTORY] export document header', JSON.stringify(document));
+
+    const invalidJson = historyModule.importHistoryJSON('{not-json');
+    const unsupported = historyModule.importHistoryJSON(JSON.stringify({
+      schemaVersion: 99,
+      history: source
+    }));
+    const empty = historyModule.importHistoryJSON(JSON.stringify({ history: {} }));
+
+    !invalidJson.ok && !unsupported.ok && !empty.ok
+      ? record('pass', '[HISTORY] import rejects invalid input', 'bad JSON, future schema, empty history')
+      : record('fail', '[HISTORY] import rejects invalid input', JSON.stringify({ invalidJson, unsupported, empty }));
+  } catch (error) {
+    record('fail', '[HISTORY] export/import', 'unexpected error', error.message);
+  }
+
+  // --- H6: dedicated history backup and restore ---
+  try {
+    const storage = createMemoryStorage();
+    const source = { '2026-12-10': { completedTasks: 3, mandatoryTotal: 3, xpEarned: 15 } };
+
+    const backedUp = historyModule.backupHistory(source, {
+      storage,
+      exportedAt: '2026-12-10T21:00:00.000Z'
+    });
+    const restored = historyModule.restoreHistory({ storage });
+    const missing = historyModule.restoreHistory({ storage: createMemoryStorage() });
+
+    backedUp && restored.ok && Object.keys(restored.history).length === 1
+      ? record('pass', '[HISTORY] backup/restore', 'snapshot written and read back')
+      : record('fail', '[HISTORY] backup/restore', JSON.stringify({ backedUp, restored }));
+
+    missing.ok === false && /No history backup/.test(missing.error || '')
+      ? record('pass', '[HISTORY] restore without backup', missing.error)
+      : record('fail', '[HISTORY] restore without backup', JSON.stringify(missing));
+  } catch (error) {
+    record('fail', '[HISTORY] backup/restore', 'unexpected error', error.message);
+  }
+}
+
+// ===== 5. Static security scans =====
 const SECURITY_SCAN_FILES = [
   'js/app.js',
   'js/state.js',
+  'js/day-key.js',
+  'js/history-manager.js',
   'js/quests.js',
   'js/radar-chart.js',
   'js/audio-notify.js',
@@ -717,6 +988,108 @@ async function testStateManagement() {
   } catch (error) {
     record('fail', '[STATE] reset()/clear() durability', 'unexpected error', error.message);
   }
+
+  // --- T12: default profile seeds the MVP schema; history is normalized on load ---
+  try {
+    const fresh = new StateManager({ storage: null, now: () => localDate(2026, 12, 10, 12) });
+    const defaultState = fresh.getDefaultState();
+    const seeded = defaultState.userProfile.stats.every(stat =>
+      stat.subStats.length > 0 && stat.subStats.every(sub => sub.tasks.length > 0)
+    );
+
+    seeded && defaultState.achievements.length > 0 && defaultState.lastSavedDate === '2026-12-10'
+      ? record('pass', '[STATE] default profile seeded', 'MVP tasks + locked achievements + local day')
+      : record('fail', '[STATE] default profile seeded', JSON.stringify(defaultState));
+
+    const storage = createMemoryStorage();
+    const fixture = seedDailyState(new StateManager({ storage: null }), '2026-12-09', { completedStats: ['CHA'] });
+    fixture.history = {
+      '2026-12-09': { completedTasks: '2', missedMandatory: 'nope', randomEvents: null },
+      'garbage-key': { completedTasks: 5 },
+      '2026-12-08': null
+    };
+    storage.setItem('hunter-os', JSON.stringify(fixture));
+
+    const manager = new StateManager({ storage, now: () => localDate(2026, 12, 10, 8) });
+    manager.load();
+
+    const history = manager.getState().history;
+    const yesterday = history['2026-12-09'] || {};
+    const today = history['2026-12-10'] || {};
+    const garbageDropped = !('garbage-key' in history) && !('2026-12-08' in history);
+    const entrySchemaOk =
+      yesterday.date === '2026-12-09' &&
+      typeof yesterday.completedTasks === 'number' &&
+      Array.isArray(yesterday.missedMandatory) &&
+      yesterday.missedMandatory.length === 4 &&
+      typeof yesterday.recordedAt === 'string' &&
+      yesterday.simulated === false;
+
+    garbageDropped && entrySchemaOk
+      ? record('pass', '[STATE] history normalization', 'invalid days dropped, rollover entry rebuilt')
+      : record('fail', '[STATE] history normalization', JSON.stringify({ garbageDropped, entrySchemaOk, yesterday }));
+
+    today.date === '2026-12-10' && Array.isArray(today.missedMandatory) && today.missedTasks === 5
+      ? record('pass', '[STATE] today history entry', 'written with the canonical schema')
+      : record('fail', '[STATE] today history entry', JSON.stringify(today));
+
+    manager.getStreak() === 1
+      ? record('pass', '[STATE] getStreak()', 'yesterday counts, today still pending')
+      : record('fail', '[STATE] getStreak()', String(manager.getStreak()));
+  } catch (error) {
+    record('fail', '[STATE] default profile / history schema', 'unexpected error', error.message);
+  }
+
+  // --- T13: history export/import and dedicated backup/restore ---
+  try {
+    const storage = createMemoryStorage();
+    const now = () => localDate(2026, 12, 10, 12);
+    const manager = new StateManager({ storage, now });
+    manager.load();
+
+    const payload = JSON.stringify({
+      app: 'hunter-os',
+      block: 'history',
+      schemaVersion: 1,
+      history: {
+        '2026-12-08': { completedTasks: 2, mandatoryTotal: 2, xpEarned: 10 },
+        '2026-12-09': { completedTasks: 0, mandatoryTotal: 2, penaltyXP: 5 }
+      }
+    });
+
+    const rejected = manager.importHistory('not-a-document');
+    const imported = manager.importHistory(payload);
+    const persisted = JSON.parse(storage.getItem('hunter-os') || '{}');
+    const summary = manager.getHistorySummary();
+    const backedUp = manager.backupHistory();
+    const backupRaw = storage.getItem('hunter-os-history-backup-v1');
+
+    !rejected.ok && imported.ok
+      ? record('pass', '[STATE] importHistory()', 'invalid document rejected, valid one applied')
+      : record('fail', '[STATE] importHistory()', JSON.stringify({ rejected, imported }));
+
+    persisted.history && persisted.history['2026-12-08'] && summary.days >= 3
+      ? record('pass', '[STATE] imported history persisted', `${summary.days} days in profile`)
+      : record('fail', '[STATE] imported history persisted', JSON.stringify({ summary }));
+
+    backedUp && backupRaw
+      ? record('pass', '[STATE] backupHistory()', 'dedicated history snapshot written')
+      : record('fail', '[STATE] backupHistory()', JSON.stringify({ backedUp, backupRaw }));
+
+    manager.state.history = {};
+    const restored = manager.restoreHistory();
+    const restoredDays = Object.keys(manager.getState().history).sort();
+
+    restored.ok && restoredDays.includes('2026-12-08') && restoredDays.includes('2026-12-10')
+      ? record('pass', '[STATE] restoreHistory()', restoredDays.join(', '))
+      : record('fail', '[STATE] restoreHistory()', JSON.stringify({ restored, restoredDays }));
+
+    manager.getStreak() === 0
+      ? record('pass', '[STATE] streak breaks on a missed day', '0 completed quests yesterday → 0')
+      : record('fail', '[STATE] streak breaks on a missed day', String(manager.getStreak()));
+  } catch (error) {
+    record('fail', '[STATE] history export/import', 'unexpected error', error.message);
+  }
 }
 
 // ===== Summary =====
@@ -763,6 +1136,7 @@ async function main() {
     await testHttpAvailability();
     await testModuleSyntax();
     await testDataIntegrity();
+    await testHistoryManager();
     await testSecurity();
     await testStateManagement();
   } finally {
