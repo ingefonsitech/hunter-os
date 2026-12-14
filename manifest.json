@@ -1,0 +1,27 @@
+{
+  "name": "HUNTER-OS - Productivity RPG",
+  "short_name": "HUNTER-OS",
+  "description": "Sistema de productividad RPG 100% offline-first: convierte tus hábitos diarios en XP, niveles y logros.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050a14",
+  "theme_color": "#050a14",
+  "icons": [
+    {
+      "src": "assets/icons/launcher-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/badge-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

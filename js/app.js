@@ -159,14 +159,30 @@ import { calculateLevelProgress } from '../data/metadata.js';
           updateTrackedElements();
           break;
         case 'midnightRollover':
-          // Show notification about missed tasks
-          showMidnightRolloverNotification(event.payload);
-          break;
-        case 'stateReset':
-          // Re-render dashboard
+          // Refresh the stale view and report the missed tasks
           if (appState.currentView === 'dashboard') {
             renderDashboard();
+          } else {
+            updateTrackedElements();
           }
+          showMidnightRolloverNotification(event.payload);
+          break;
+        case 'stateClear':
+        case 'stateRestored':
+        case 'stateReset':
+          // The profile changed underneath the UI: re-render from scratch
+          if (event.type === 'stateRestored') {
+            console.warn('HUNTER-OS: state restored from backup', event.payload);
+          }
+          renderDashboard();
+          break;
+        case 'stateCorrupted':
+          // Stored data could not be read and no backup was available
+          showErrorNotification('Los datos guardados estaban dañados. Se ha iniciado un perfil nuevo.');
+          break;
+        case 'stateRecovered':
+          // Stored data was rebuilt from the snapshot backup
+          console.warn('HUNTER-OS: state recovered from snapshot backup', event.payload);
           break;
       }
     });
@@ -634,11 +650,26 @@ import { calculateLevelProgress } from '../data/metadata.js';
 
   /**
    * Show midnight rollover notification
+   * @param {object} payload - Rollover report from state.js
    */
   function showMidnightRolloverNotification(payload) {
+    const report = payload || {};
+    const missedCount = Array.isArray(report.missedMandatory) ? report.missedMandatory.length : 0;
+    const penaltyXP = Math.round(Number(report.penaltyXP) || 0);
+    const dayCount = Array.isArray(report.days) ? report.days.length : 1;
+
+    // Nothing was missed: no need to interrupt the hunter
+    if (missedCount === 0 && penaltyXP === 0) {
+      console.log('HUNTER-OS: new day started with no missed mandatory quests');
+      return;
+    }
+
+    const dayLabel = dayCount > 1 ? ` en ${dayCount} días` : '';
+    const body = `Nuevo día: ${missedCount} misión(es) obligatoria(s) sin completar${dayLabel} · -${penaltyXP} XP. ¡Continúa, cazador!`;
+
     const notification = AudioSystem.sendBrowserNotification(
       'HUNTER-OS - Nuevo Día',
-      `Pastillas del pasado: ${payload.missedMandatory.length} tareas perdidas y ${payload.penaltyXP} XP aplicadas. Continúa.`,
+      body,
       { requireInteraction: false }
     );
 

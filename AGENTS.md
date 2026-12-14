@@ -39,6 +39,7 @@ Clauses for all sessions:
 ```
 hunter-os/
 ├── index.html                            # Main entry point (PWA manifest stub)
+├── manifest.json                         # Minimal offline PWA manifest (static assets only)
 ├── css/
 │   ├── styles.css                       # Global styles, dark theme, neon glow
 │   └── radar.css                        # Radar chart-specific styles, heatmaps

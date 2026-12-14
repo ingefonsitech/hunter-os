@@ -48,30 +48,62 @@ hunterOsState (localStorage root)
 #### Core Services
 
 **state.js** - Central state management:
-- `set(key, value)`: Set a state key (reactive trigger)
-- `get(key)`: Get a state key (return null if missing)
-- `subscribe(listener)`: Register a state change listener
-- `load()`: Load full state from localStorage
-- `save()`: Save full state to localStorage
-- `broadcast(type, payload)`: Dispatch custom event
+- `set(key, value)`: Set a state key (reactive trigger) and persist immediately
+- `get(key, defaultValue)`: Get a state key (supports dot paths)
+- `subscribe(listener)`: Register a state change listener; events emitted before the UI subscribes (e.g. the boot rollover) are queued and flushed on the first subscription
+- `load()`: Load and normalize state from localStorage, recover from corruption and apply pending rollovers
+- `save()`: Persist full state (settles the day boundary first), refresh today's history and refresh the snapshot backup on its cadence
+- `broadcast(type, payload)`: Dispatch a custom event to listeners and `window` (`hunter-os:<type>`)
+- `setAutoSave(enabled)`: Start/stop the 30 s auto-save timer and install `pagehide` / `visibilitychange` flushes
+- `checkMidnightRollover(lastSavedDate)`: Apply the rollover if a new day started
+- `backup()` / `restoreBackup()`: Explicit snapshot write/restore
+- Optional `now()` and `storage` injection in the constructor make the manager testable without a browser
 
-**localStorage Wrapper**:
+**localStorage Wrapper**: every storage access is wrapped and degrades to
+in-memory state on failure (private mode, quota, disabled storage):
 ```javascript
-function safeLocalStorage(key, defaultValue) {
-  try {
-    const stored = localStorage.getItem(key);
-    return stored ? JSON.parse(stored) : defaultValue;
-  } catch (e) {
-    console.error("localStorage access denied:", e);
-    return defaultValue;
-  }
+try {
+  const raw = this.storage.getItem('hunter-os');
+  // ...
+} catch (error) {
+  console.error('HUNTER-OS: localStorage read failed:', error);
 }
 ```
 
+**Storage keys**:
+- `hunter-os`: primary state
+- `hunter-os-backup-v1`: snapshot backup
+
+**Corruption recovery**:
+1. Primary JSON invalid → try `hunter-os-backup-v1`
+2. Backup also invalid → fresh default state
+3. Emit `stateCorrupted` / `stateRecovered` (queued when no UI listener exists yet)
+
 **Auto-Save Mechanism**:
 - `setInterval` every 30 seconds
-- Debounce parameter: max 3 notifications per day
-- Snapshot backup on successful save
+- Immediate save on every `set()` and on page hide
+- Snapshot backup cadence: first save, every 10th save, or 5 minutes since the last snapshot (`backup()` always writes)
+
+**Midnight Rollover Flow** (`ensureCurrentDay()`):
+1. Compare the tracked day (`state.lastSavedDate`) with today, using a **local** calendar day key so the reset happens at local midnight (timestamps stay UTC)
+2. For every elapsed day (multi-day gaps included):
+   - Sum the XP of uncompleted mandatory quests → `history[day].penaltyXP`
+   - `userProfile.xp = max(0, xp - penaltyXP)`
+   - `stat.value = max(0, value - 1)` for each stat with a missed mandatory quest
+   - Write a `dailyProgress` history entry (`missedTasks`, `missedMandatory`, `penaltyXP`, `xpEarned`)
+3. Reset daily progress: tasks `completed = false`, `completedAt = null`, stat/sub-stat session XP = 0 (levels persist)
+4. Set `lastSavedDate` to today, create today's history entry and emit `midnightRollover`
+5. Persist immediately when the rollover happened during `load()`
+
+Only one "yesterday" snapshot exists in memory; when several days were skipped it is replayed per day and marked `simulated: true` (product decision pending, backlog M-6).
+
+**Normalization** (`normalizeState()`):
+- Missing/garbage stats fall back to the five canonical seeds; non-object sub-stats and tasks are dropped
+- Duplicate sub-stat/task ids are suffixed (`-2`, `-3`…) so `data-quest-id` and radar axes stay unique
+- `stat.value` / `subStat.value` are clamped to 0–100; XP is floored at 0
+- `completedAt` is forced to `null` whenever `completed !== true`
+
+**Restore semantics** (`restoreBackup()`): the snapshot is an explicit undo point, so its progress is adopted **without** replaying the days elapsed since it was written; the tracked day is pinned to today. `reset()` rewrites the snapshot and `clear()` immediately persists a fresh profile (durable).
 
 ### Component Architecture
 
@@ -292,6 +324,23 @@ function restoreBackup() {
 }
 ```
 
+**History schema** (`history[YYYY-MM-DD]`):
+```javascript
+{
+  date: "2026-12-10",
+  completedTasks: 3,          // all completed quests
+  completedMandatory: 2,      // completed mandatory quests
+  mandatoryTotal: 5,
+  missedTasks: 3,             // mandatory quests not completed
+  missedMandatory: ["fuerza: Series de Flexiones"],
+  penaltyXP: 12,              // XP removed at rollover
+  xpEarned: 22,               // XP earned that day
+  randomEvents: [],           // populated by the event engine
+  recordedAt: "2026-12-10T23:59:30.000Z",
+  simulated: false            // true for skipped days replayed from one snapshot
+}
+```
+
 ### Rating System (math.js)
 
 #### XP Curve Formulas
@@ -331,11 +380,11 @@ function calculateNewXP(currentXP, levelGain, rankMultiplier) {
 
 | File | Purpose | Key Methods/Exports |
 |------|---------|---------------------|
-| **index.html** | App bootstrap, meta tags, PWA stub | Main container, manifest placeholder |
+| **index.html** | App bootstrap, meta tags, PWA stub | Main container, manifest link, CSP meta |
 | **css/styles.css** | Global styles, dark theme, neon glow | Color variables, typography, global reset |
 | **css/radar.css** | Radar chart styles, heatmaps | Modal container, chart overlay, sub-chart layout |
 | **js/app.js** | App entry point, routing, init | `initApp()`, `handleRouting()`, `renderDashboard()` |
-| **js/state.js** | Reactive state management | `state.js`, subscription listeners, localStorage wrapper |
+| **js/state.js** | Reactive state management | `StateManager`, `load()`, `save()`, `setAutoSave()`, `restoreBackup()`, localStorage wrapper, midnight rollover |
 | **js/quests.js** | Quest generation, classification | `generateMandatoryQuests()`, `generateSideQuests()`, `checkRandomEvents()` |
 | **js/radar-chart.js** | Radar visualizer | `drawRadarChart(canvasId)`, `handleInteraction()`, `renderSubChart()` |
 | **js/audio-notify.js** | Audio synth + notifications | `playNotificationSound()`, `requestNotificationPermission()`, `sendDailyReminder()` |
